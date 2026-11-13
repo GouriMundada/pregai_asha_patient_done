@@ -41,7 +41,8 @@ class InfoCard extends StatelessWidget {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(row.label, style: Theme.of(context).textTheme.bodyMedium),
+                    Text(row.label,
+                        style: Theme.of(context).textTheme.bodyMedium),
                     Flexible(
                       child: Text(
                         row.value,
@@ -91,7 +92,10 @@ class ProfileHeader extends StatelessWidget {
             backgroundColor: Colors.white.withValues(alpha: 0.25),
             child: Text(
               name.isNotEmpty ? name[0] : '?',
-              style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w800),
+              style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 28,
+                  fontWeight: FontWeight.w800),
             ),
           ),
           const SizedBox(width: AppMetrics.spaceM),
@@ -101,12 +105,16 @@ class ProfileHeader extends StatelessWidget {
               children: [
                 Text(
                   name,
-                  style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800),
+                  style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800),
                 ),
                 const SizedBox(height: 4),
                 Text(
                   subtitle,
-                  style: TextStyle(color: Colors.white.withValues(alpha: 0.9), fontSize: 14),
+                  style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.9), fontSize: 14),
                 ),
               ],
             ),

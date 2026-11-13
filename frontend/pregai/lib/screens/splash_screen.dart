@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
+import '../localization/app_language.dart';
+import '../session/user_session.dart';
 import '../theme/app_theme.dart';
-import 'login_screen.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -9,7 +10,8 @@ class SplashScreen extends StatefulWidget {
   State<SplashScreen> createState() => _SplashScreenState();
 }
 
-class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderStateMixin {
+class _SplashScreenState extends State<SplashScreen>
+    with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
   late final Animation<double> _fade;
   late final Animation<double> _scale;
@@ -22,21 +24,19 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
       duration: const Duration(milliseconds: 900),
     );
     _fade = CurvedAnimation(parent: _controller, curve: Curves.easeIn);
-    _scale = Tween<double>(begin: 0.8, end: 1.0)
-        .animate(CurvedAnimation(parent: _controller, curve: Curves.easeOutBack));
+    _scale = Tween<double>(begin: 0.8, end: 1.0).animate(
+        CurvedAnimation(parent: _controller, curve: Curves.easeOutBack));
     _controller.forward();
 
     Future.delayed(const Duration(milliseconds: 2400), () {
       if (!mounted) return;
-      Navigator.of(context).pushReplacement(
-        PageRouteBuilder(
-          transitionDuration: const Duration(milliseconds: 500),
-          pageBuilder: (_, animation, __) => const LoginScreen(),
-          transitionsBuilder: (_, animation, __, child) {
-            return FadeTransition(opacity: animation, child: child);
-          },
-        ),
-      );
+      final route = switch (UserSession.currentRole) {
+        UserRole.patient => '/patient-home',
+        UserRole.doctor => '/doctor-home',
+        UserRole.ashaWorker => '/home',
+        null => '/login',
+      };
+      Navigator.of(context).pushReplacementNamed(route);
     });
   }
 
@@ -48,6 +48,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
 
   @override
   Widget build(BuildContext context) {
+    AppLanguageScope.maybeOf(context);
     return Scaffold(
       body: Container(
         decoration: const BoxDecoration(
@@ -93,9 +94,9 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                           ),
                         ),
                         const SizedBox(height: AppMetrics.spaceL),
-                        const Text(
-                          'PregAI',
-                          style: TextStyle(
+                        Text(
+                          AppLanguage.instance.translate('PregAI'),
+                          style: const TextStyle(
                             fontSize: 36,
                             fontWeight: FontWeight.w800,
                             color: AppColors.darkText,
@@ -103,18 +104,21 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                           ),
                         ),
                         const SizedBox(height: 6),
-                        const Text(
-                          'Maternal Care Assistant',
-                          style: TextStyle(
+                        Text(
+                          AppLanguage.instance
+                              .translate('Maternal Care Assistant'),
+                          style: const TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.w600,
                             color: AppColors.accentRed,
                           ),
                         ),
                         const SizedBox(height: AppMetrics.spaceXL),
-                        const Text(
-                          'Empowering safer maternal care',
-                          style: TextStyle(fontSize: 14, color: AppColors.greyText),
+                        Text(
+                          AppLanguage.instance
+                              .translate('Empowering safer maternal care'),
+                          style: const TextStyle(
+                              fontSize: 14, color: AppColors.greyText),
                         ),
                         const SizedBox(height: AppMetrics.spaceXL),
                         const SizedBox(

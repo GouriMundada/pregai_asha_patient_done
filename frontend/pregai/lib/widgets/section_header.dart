@@ -18,7 +18,8 @@ class SectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: AppMetrics.spaceM, top: AppMetrics.spaceS),
+      padding: const EdgeInsets.only(
+          bottom: AppMetrics.spaceM, top: AppMetrics.spaceS),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -43,7 +44,8 @@ class SectionHeader extends StatelessWidget {
                 if (subtitle != null)
                   Padding(
                     padding: const EdgeInsets.only(top: 2),
-                    child: Text(subtitle!, style: Theme.of(context).textTheme.bodyMedium),
+                    child: Text(subtitle!,
+                        style: Theme.of(context).textTheme.bodyMedium),
                   ),
               ],
             ),

@@ -29,7 +29,8 @@ class AppButton extends StatelessWidget {
         ? const SizedBox(
             height: 22,
             width: 22,
-            child: CircularProgressIndicator(strokeWidth: 2.4, color: AppColors.white),
+            child: CircularProgressIndicator(
+                strokeWidth: 2.4, color: AppColors.white),
           )
         : Row(
             mainAxisSize: MainAxisSize.min,
@@ -46,7 +47,8 @@ class AppButton extends StatelessWidget {
     Widget button;
     switch (type) {
       case AppButtonType.primary:
-        button = ElevatedButton(onPressed: isLoading ? null : onPressed, child: child);
+        button = ElevatedButton(
+            onPressed: isLoading ? null : onPressed, child: child);
         break;
       case AppButtonType.secondary:
         button = ElevatedButton(
@@ -59,7 +61,8 @@ class AppButton extends StatelessWidget {
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(AppMetrics.buttonRadius),
             ),
-            textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+            textStyle:
+                const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
           ),
           child: DefaultTextStyle.merge(
             style: const TextStyle(color: AppColors.accentRed),
@@ -81,7 +84,8 @@ class AppButton extends StatelessWidget {
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(AppMetrics.buttonRadius),
             ),
-            textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+            textStyle:
+                const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
           ),
           child: child,
         );

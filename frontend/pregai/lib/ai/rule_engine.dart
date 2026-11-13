@@ -17,8 +17,7 @@ class RuleEngine {
     }
 
     // Base score from clinical rules.
-    int score =
-        (moderateCount * ClinicalRules.weights['moderate']!) +
+    int score = (moderateCount * ClinicalRules.weights['moderate']!) +
         (highCount * ClinicalRules.weights['high']!);
 
     // A high-risk rule needs to produce a clearly high-risk score.
@@ -43,22 +42,18 @@ class RuleEngine {
       riskLevel = 'Low';
     }
 
-    final triggeredRules =
-        firedRules.map((rule) => rule.ruleId).toList();
+    final triggeredRules = firedRules.map((rule) => rule.ruleId).toList();
 
-    final explanations =
-        firedRules.map((rule) => rule.explanation).toList();
+    final explanations = firedRules.map((rule) => rule.explanation).toList();
 
     final recommendations = <String>[
       ...(ClinicalRules.baseRecommendations[riskLevel] ?? []),
     ];
 
     for (final rule in firedRules) {
-      final recommendation =
-          ClinicalRules.specificRecommendations[rule.ruleId];
+      final recommendation = ClinicalRules.specificRecommendations[rule.ruleId];
 
-      if (recommendation != null &&
-          !recommendations.contains(recommendation)) {
+      if (recommendation != null && !recommendations.contains(recommendation)) {
         recommendations.add(recommendation);
       }
     }
@@ -66,8 +61,7 @@ class RuleEngine {
     // Flag the doctor when:
     // 1. There is any high-risk rule, OR
     // 2. There are two or more moderate-risk rules.
-    final flagForDoctor =
-        highCount > 0 || moderateCount >= 2;
+    final flagForDoctor = highCount > 0 || moderateCount >= 2;
 
     return AIRiskResult(
       riskLevel: riskLevel,

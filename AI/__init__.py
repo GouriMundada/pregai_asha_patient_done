@@ -214,9 +214,8 @@ def _evaluate_rules(patient):
     # URINE PROTEIN
     # ------------------------------------------------------------------
 
-    urine_protein = str(
-        patient.get("urine_protein") or "Negative"
-    ).lower().replace("+", "").strip()
+    urine_value = patient.get("urine_protein")
+    urine_protein = str(urine_value).lower().replace("+", "").strip() if urine_value is not None else None
 
     protein_level = 0
 
@@ -232,7 +231,7 @@ def _evaluate_rules(patient):
             "PROTEIN_HIGH",
             (
                 f"Significant proteinuria noted "
-                f"({patient.get('urine_protein')}) - possible pre-eclampsia."
+            f"({urine_value}) - possible pre-eclampsia."
             ),
         )
     elif protein_level == 1:
@@ -242,7 +241,7 @@ def _evaluate_rules(patient):
             "PROTEIN_MOD",
             (
                 f"Mild proteinuria noted "
-                f"({patient.get('urine_protein')}) - requires monitoring."
+            f"({urine_value}) - requires monitoring."
             ),
         )
 
@@ -350,6 +349,31 @@ def calculate_risk(patient):
     """
 
     fired_rules = _evaluate_rules(patient)
+    observed_fields = {
+        "age": patient.get("age"),
+        "gestational_age_weeks": patient.get("gestational_age_weeks"),
+        "systolic_bp": patient.get("systolic_bp"),
+        "diastolic_bp": patient.get("diastolic_bp"),
+        "hemoglobin": patient.get("hemoglobin"),
+        "blood_glucose": patient.get("blood_glucose"),
+        "urine_protein": patient.get("urine_protein"),
+        "maternal_heart_rate": patient.get("maternal_heart_rate"),
+        "fetal_heart_rate": patient.get("fetal_heart_rate"),
+        "gravidity": patient.get("gravidity"),
+        "parity": patient.get("parity"),
+        "pregnancy_type": patient.get("plurality"),
+        "previous_preeclampsia": patient.get("prior_preeclampsia"),
+        "previous_gestational_diabetes": patient.get("prior_gestational_diabetes"),
+        "previous_c_section": patient.get("prior_c_section"),
+        "decreased_fetal_movement": patient.get("decreased_fetal_movement"),
+        "severe_headache_blurred_vision": patient.get("severe_headache_blurred_vision"),
+        "epigastric_ruq_pain": patient.get("epigastric_ruq_pain"),
+        "vaginal_bleeding": patient.get("vaginal_bleeding"),
+        "fluid_leakage": patient.get("fluid_leakage"),
+    }
+    missing_information = [name for name, value in observed_fields.items() if value is None]
+    if patient.get("blood_glucose") is not None and patient.get("blood_glucose_type") is None:
+        missing_information.append("blood_glucose_type")
 
     moderate_count = sum(
         1 for rule in fired_rules if rule["severity"] == "moderate"
@@ -415,4 +439,7 @@ def calculate_risk(patient):
         "explanation": explanations,
         "recommendations": recommendations,
         "flag_for_doctor": flag_for_doctor,
+        "assessment_status": "incomplete" if missing_information else "complete",
+        "missing_information": missing_information,
+        "safety_note": "This rule-based result supports clinical review and does not replace a qualified healthcare professional. A low category does not guarantee safety.",
     }

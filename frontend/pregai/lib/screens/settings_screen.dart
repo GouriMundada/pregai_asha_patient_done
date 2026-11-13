@@ -1,10 +1,16 @@
 import 'package:flutter/material.dart';
+
 import '../session/user_session.dart';
+import '../data/patient_repository.dart';
+import '../services/auth_api.dart';
 import '../theme/app_theme.dart';
 import '../widgets/bottom_navigation.dart';
 import '../widgets/logout_helper.dart';
 import '../widgets/section_header.dart';
+import '../localization/app_language.dart';
 import 'sync_screen.dart';
+import 'profile_screen.dart';
+import 'backup_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -15,35 +21,101 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   bool _notificationsEnabled = true;
-  String _language = 'English';
+  Map<String, dynamic>? _patientProfile;
+  bool _patientProfileLoading = false;
+  bool _patientProfileUnavailable = false;
 
-  void _pickLanguage() {
-    showModalBottomSheet(
+  String get _language => AppLanguage.instance.language;
+
+  String _t(String text) {
+    return AppLanguage.instance.translate(text);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    if (UserSession.isPatient) _loadPatientProfile();
+  }
+
+  Future<void> _loadPatientProfile() async {
+    setState(() {
+      _patientProfileLoading = true;
+      _patientProfileUnavailable = false;
+    });
+    Map<String, dynamic>? patient;
+    try {
+      patient = await AuthApi.getMyPatient();
+    } on AuthApiException {
+      // The same account-scoped offline record fallback is used by the dashboard.
+    }
+    if (patient == null) {
+      try {
+        final repository = PatientRepository();
+        Map<String, Object?>? local;
+        final id = UserSession.currentPatientId;
+        if (id != null) {
+          local = await repository.getRegistration(id,
+              ownerUserId: UserSession.currentUserId);
+        }
+        local ??= await repository.getRegistrationByEmail(
+            UserSession.currentUserEmail,
+            ownerUserId: UserSession.currentUserId);
+        if (local != null) patient = Map<String, dynamic>.from(local);
+      } on Exception {
+        // Offline profile storage may not be available on every platform.
+      }
+    }
+    if (!mounted) return;
+    setState(() {
+      _patientProfile = patient;
+      _patientProfileUnavailable = patient == null;
+      _patientProfileLoading = false;
+    });
+  }
+
+  Future<void> _pickLanguage() async {
+    await showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
-      builder: (context) => Container(
+      builder: (sheetContext) => Container(
         padding: const EdgeInsets.all(AppMetrics.spaceL),
         decoration: const BoxDecoration(
           color: AppColors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(24),
+          ),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Select Language', style: Theme.of(context).textTheme.titleLarge),
+            Text(
+              _t('Select Language'),
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
             const SizedBox(height: AppMetrics.spaceM),
-            for (final lang in ['English', 'Hindi', 'Marathi'])
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(lang),
-                trailing: _language == lang
-                    ? const Icon(Icons.check_circle_rounded, color: AppColors.primary)
-                    : null,
-                onTap: () {
-                  setState(() => _language = lang);
-                  Navigator.of(context).pop();
-                },
+            for (final lang in ['English', 'Hindi'])
+              Material(
+                color: Colors.transparent,
+                borderRadius: BorderRadius.circular(12),
+                clipBehavior: Clip.antiAlias,
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(lang == 'Hindi' ? 'हिन्दी' : 'English'),
+                  trailing: _language == lang
+                      ? const Icon(
+                          Icons.check_circle_rounded,
+                          color: AppColors.primary,
+                        )
+                      : null,
+                  onTap: () async {
+                    await AppLanguage.instance.setLanguage(lang);
+
+                    if (sheetContext.mounted) {
+                      Navigator.of(sheetContext).pop();
+                    }
+                  },
+                ),
               ),
           ],
         ),
@@ -54,14 +126,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void _showInfoDialog(String title, String message) {
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text(title),
-        content: Text(message),
+      builder: (dialogContext) => AlertDialog(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+        ),
+        title: Text(_t(title)),
+        content: Text(_t(message)),
         actions: [
           TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Close', style: TextStyle(color: AppColors.primary)),
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: Text(
+              _t('Close'),
+              style: const TextStyle(
+                color: AppColors.primary,
+              ),
+            ),
           ),
         ],
       ),
@@ -72,100 +151,173 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    AppLanguageScope.maybeOf(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Settings')),
+      appBar: AppBar(
+        title: Text(_t('Settings')),
+      ),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(AppMetrics.spaceL),
           children: [
-            const SectionHeader(title: 'Account', icon: Icons.account_circle_outlined),
+            if (UserSession.isPatient) ...[
+              SectionHeader(
+                title: _t('My Profile'),
+                icon: Icons.person_outline,
+              ),
+              _SettingsCard(children: [
+                if (_patientProfileLoading)
+                  const Padding(
+                    padding: EdgeInsets.all(AppMetrics.spaceM),
+                    child: Center(child: CircularProgressIndicator()),
+                  )
+                else if (_patientProfile != null) ...[
+                  _profileValue(
+                      _t('Full Name'),
+                      _patientProfile!['name'] ??
+                          _patientProfile!['full_name']),
+                  _profileValue(_t('Age'), _patientProfile!['age']),
+                  _profileValue(_t('Phone Number'), _patientProfile!['phone']),
+                  _profileValue(_t('Address'), _patientProfile!['address']),
+                  if ((_patientProfile!['email'] ??
+                          UserSession.currentUserEmail)
+                      .toString()
+                      .trim()
+                      .isNotEmpty)
+                    _profileValue(
+                        _t('Email'),
+                        _patientProfile!['email'] ??
+                            UserSession.currentUserEmail),
+                ] else
+                  ListTile(
+                    title: Text(_t(_patientProfileUnavailable
+                        ? 'Profile information is unavailable.'
+                        : 'Loading profile information...')),
+                    trailing: IconButton(
+                      tooltip: _t('Refresh'),
+                      onPressed: _loadPatientProfile,
+                      icon: const Icon(Icons.refresh_rounded),
+                    ),
+                  ),
+              ]),
+              const SizedBox(height: AppMetrics.spaceL),
+            ],
+            SectionHeader(
+              title: _t('Account'),
+              icon: Icons.account_circle_outlined,
+            ),
             _SettingsCard(children: [
               _SettingsTile(
                 icon: Icons.person_outline,
-                title: UserSession.currentUserId.isNotEmpty ? UserSession.currentUserId : 'Profile',
-                subtitle: UserSession.currentRole?.label ?? 'Account details',
-                onTap: () => _showInfoDialog('Profile', 'Profile management is a demo placeholder.'),
+                title: UserSession.displayName.isNotEmpty
+                    ? UserSession.displayName
+                    : _t('Profile'),
+                subtitle: UserSession.currentRole != null
+                    ? _t(UserSession.currentRole!.label)
+                    : _t('Account details'),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const ProfileScreen()),
+                ),
               ),
             ]),
-
             const SizedBox(height: AppMetrics.spaceL),
-            const SectionHeader(title: 'Preferences', icon: Icons.tune_outlined),
+            SectionHeader(
+              title: _t('Preferences'),
+              icon: Icons.tune_outlined,
+            ),
             _SettingsCard(children: [
               _SettingsTile(
                 icon: Icons.language_outlined,
-                title: 'Language',
-                subtitle: _language,
+                title: _t('Language'),
+                subtitle: _t(_language),
                 onTap: _pickLanguage,
               ),
               _SwitchTile(
                 icon: Icons.notifications_outlined,
-                title: 'Notifications',
-                subtitle: 'Reminders for ANC visits and follow-ups',
+                title: _t('Notifications'),
+                subtitle: _t('Reminders for ANC visits and follow-ups'),
                 value: _notificationsEnabled,
-                onChanged: (v) => setState(() => _notificationsEnabled = v),
+                onChanged: (v) {
+                  setState(() {
+                    _notificationsEnabled = v;
+                  });
+                },
               ),
             ]),
-
             const SizedBox(height: AppMetrics.spaceL),
-            const SectionHeader(title: 'Data', icon: Icons.storage_outlined),
+            SectionHeader(
+              title: _t('Data'),
+              icon: Icons.storage_outlined,
+            ),
             _SettingsCard(children: [
-              _SettingsTile(
-                icon: Icons.sync_rounded,
-                title: 'Data Synchronization',
-                subtitle: 'Manage offline & online sync',
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const SyncScreen()),
+              if (UserSession.currentRole != UserRole.doctor)
+                _SettingsTile(
+                  icon: Icons.sync_rounded,
+                  title: _t('Data Synchronization'),
+                  subtitle: _t('Manage offline & online sync'),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => const SyncScreen(),
+                    ),
+                  ),
                 ),
-              ),
               _SettingsTile(
                 icon: Icons.backup_outlined,
-                title: 'Backup',
-                subtitle: 'Backup patient data locally',
-                onTap: () => _showInfoDialog('Backup', 'Backup functionality is a demo placeholder.'),
+                title: _t('Backup'),
+                subtitle: _t('Backup patient data locally'),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const BackupScreen()),
+                ),
               ),
             ]),
-
             const SizedBox(height: AppMetrics.spaceL),
-            const SectionHeader(title: 'Privacy', icon: Icons.privacy_tip_outlined),
+            SectionHeader(
+              title: _t('Privacy'),
+              icon: Icons.privacy_tip_outlined,
+            ),
             _SettingsCard(children: [
               _SettingsTile(
                 icon: Icons.shield_outlined,
-                title: 'Privacy Information',
-                subtitle: 'How patient data is handled',
+                title: _t('Privacy Information'),
+                subtitle: _t('How patient data is handled'),
                 onTap: () => _showInfoDialog(
                   'Privacy Information',
-                  'PregAI is currently a frontend demo. No patient data is stored, transmitted, or shared.',
+                  'Account email and password are sent to the configured PregAI backend for verification and login. Deploy the app and backend over HTTPS. Patient records continue to use the existing local/offline record flow; cloud storage depends on the configured backend database.',
                 ),
               ),
             ]),
-
             const SizedBox(height: AppMetrics.spaceL),
-            const SectionHeader(title: 'About', icon: Icons.info_outline_rounded),
+            SectionHeader(
+              title: _t('About'),
+              icon: Icons.info_outline_rounded,
+            ),
             _SettingsCard(children: [
               _SettingsTile(
                 icon: Icons.favorite_border_rounded,
-                title: 'About PregAI',
-                subtitle: 'Maternal Care Assistant',
+                title: _t('About PregAI'),
+                subtitle: _t('Maternal Care Assistant'),
                 onTap: () => _showInfoDialog(
                   'About PregAI',
-                  'PregAI is a maternal healthcare assistant concept, designed to support health workers '
-                      'with patient registration, ANC tracking, and risk awareness.',
+                  'PregAI is a maternal healthcare assistant concept, designed to support health workers with patient registration, ANC tracking, and risk awareness.',
                 ),
               ),
-              const _SettingsTile(
+              _SettingsTile(
                 icon: Icons.tag_outlined,
-                title: 'Version',
-                subtitle: '1.0.0 (Frontend Demo)',
+                title: _t('Version'),
+                subtitle:
+                    AppLanguage.instance.translate("1.0.0 (Frontend Demo)"),
               ),
             ]),
-
             const SizedBox(height: AppMetrics.spaceL),
-            const SectionHeader(title: 'Session', icon: Icons.logout_rounded),
+            SectionHeader(
+              title: _t('Session'),
+              icon: Icons.logout_rounded,
+            ),
             _SettingsCard(children: [
               _SettingsTile(
                 icon: Icons.logout_rounded,
-                title: 'Log Out',
-                subtitle: 'End this session and return to Sign In',
+                title: _t('Log Out'),
+                subtitle: _t('End this session and return to Sign In'),
                 onTap: _confirmLogout,
               ),
             ]),
@@ -173,30 +325,39 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ],
         ),
       ),
-      // The Patient role has no staff tabs (Patients/Risk browsing),
-      // so it doesn't get this shared bottom nav — see
-      // PatientDashboardScreen, which reuses this Settings screen via
-      // a plain pushNamed('/settings') instead.
-      bottomNavigationBar: UserSession.isPatient
-          ? null
-          : AppBottomNavigation(
-              currentIndex: 4,
-              onTap: (index) => handleTabTap(context, index, 4),
-            ),
+      bottomNavigationBar: AppBottomNavigation(
+        currentIndex: 3,
+        onTap: (index) => handleTabTap(context, index, 3),
+      ),
+    );
+  }
+
+  Widget _profileValue(String label, dynamic value) {
+    final text = value?.toString().trim() ?? '';
+    return ListTile(
+      dense: true,
+      title: Text(label),
+      subtitle: Text(text.isEmpty ? _t('Not recorded') : text),
     );
   }
 }
 
 class _SettingsCard extends StatelessWidget {
   final List<Widget> children;
-  const _SettingsCard({required this.children});
+
+  const _SettingsCard({
+    required this.children,
+  });
 
   @override
   Widget build(BuildContext context) {
+    AppLanguageScope.maybeOf(context);
     return Container(
       decoration: BoxDecoration(
         color: AppColors.white,
-        borderRadius: BorderRadius.circular(AppMetrics.cardRadius),
+        borderRadius: BorderRadius.circular(
+          AppMetrics.cardRadius,
+        ),
         boxShadow: [
           BoxShadow(
             color: AppColors.primary.withValues(alpha: 0.08),
@@ -205,13 +366,22 @@ class _SettingsCard extends StatelessWidget {
           ),
         ],
       ),
-      child: Column(
-        children: [
-          for (int i = 0; i < children.length; i++) ...[
-            children[i],
-            if (i != children.length - 1) const Divider(height: 1, indent: 56),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(AppMetrics.cardRadius),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          children: [
+            for (int i = 0; i < children.length; i++) ...[
+              children[i],
+              if (i != children.length - 1)
+                const Divider(
+                  height: 1,
+                  indent: 56,
+                ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
@@ -232,17 +402,34 @@ class _SettingsTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    AppLanguageScope.maybeOf(context);
     return ListTile(
       onTap: onTap,
       leading: Container(
         padding: const EdgeInsets.all(8),
-        decoration: BoxDecoration(color: AppColors.lightPink, borderRadius: BorderRadius.circular(12)),
-        child: Icon(icon, color: AppColors.primary, size: 20),
+        decoration: BoxDecoration(
+          color: AppColors.lightPink,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Icon(
+          icon,
+          color: AppColors.primary,
+          size: 20,
+        ),
       ),
-      title: Text(title, style: Theme.of(context).textTheme.titleMedium),
-      subtitle: Text(subtitle, style: Theme.of(context).textTheme.bodyMedium),
+      title: Text(
+        title,
+        style: Theme.of(context).textTheme.titleMedium,
+      ),
+      subtitle: Text(
+        subtitle,
+        style: Theme.of(context).textTheme.bodyMedium,
+      ),
       trailing: onTap != null
-          ? const Icon(Icons.chevron_right_rounded, color: AppColors.greyText)
+          ? const Icon(
+              Icons.chevron_right_rounded,
+              color: AppColors.greyText,
+            )
           : null,
     );
   }
@@ -265,14 +452,28 @@ class _SwitchTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    AppLanguageScope.maybeOf(context);
     return ListTile(
       leading: Container(
         padding: const EdgeInsets.all(8),
-        decoration: BoxDecoration(color: AppColors.lightPink, borderRadius: BorderRadius.circular(12)),
-        child: Icon(icon, color: AppColors.primary, size: 20),
+        decoration: BoxDecoration(
+          color: AppColors.lightPink,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Icon(
+          icon,
+          color: AppColors.primary,
+          size: 20,
+        ),
       ),
-      title: Text(title, style: Theme.of(context).textTheme.titleMedium),
-      subtitle: Text(subtitle, style: Theme.of(context).textTheme.bodyMedium),
+      title: Text(
+        title,
+        style: Theme.of(context).textTheme.titleMedium,
+      ),
+      subtitle: Text(
+        subtitle,
+        style: Theme.of(context).textTheme.bodyMedium,
+      ),
       trailing: Switch(
         value: value,
         activeThumbColor: AppColors.primary,

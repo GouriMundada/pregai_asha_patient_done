@@ -8,20 +8,20 @@ import 'nutrition_rule_engine.dart';
 /// existing Patient/Pregnancy/ANC data and the patient's
 /// [NutritionProfile], then hands them to a [NutritionRuleEngine].
 ///
-/// This is the one class screens call — they never talk to
-/// [NutritionRuleEngine] directly — so swapping in the team's
+/// This is the one class screens call â€” they never talk to
+/// [NutritionRuleEngine] directly â€” so swapping in the team's
 /// validated rules later (via the constructor's `engine` parameter)
 /// never requires touching the UI layer.
 class NutritionPersonalizationService {
   final NutritionRuleEngine _engine;
 
   const NutritionPersonalizationService({
-    NutritionRuleEngine engine = const UnconnectedNutritionRuleEngine(),
+    NutritionRuleEngine engine = const EducationalNutritionRuleEngine(),
   }) : _engine = engine;
 
   /// Builds the plan for [patient] using their saved [profile].
   /// [healthConsiderations] should be whatever the existing validated
-  /// rule-based system has produced for this patient — pass an empty
+  /// rule-based system has produced for this patient â€” pass an empty
   /// list (the default) until that integration exists; see
   /// NutritionConsideration's doc comment.
   NutritionPlan? buildPlan({

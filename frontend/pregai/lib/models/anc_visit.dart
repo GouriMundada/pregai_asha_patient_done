@@ -8,7 +8,8 @@ import 'patient.dart';
 /// overwrites or removes an earlier one.
 class AncVisit {
   final int visitNumber;
-  final String visitDate; // dd/mm/yyyy display string, same convention as LMP/EDD elsewhere
+  final String
+      visitDate; // dd/mm/yyyy display string, same convention as LMP/EDD elsewhere
   final int gestationalAgeWeeks;
 
   // BP kept as two separate numeric fields, matching Patient's

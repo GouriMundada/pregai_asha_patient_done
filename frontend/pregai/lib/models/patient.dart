@@ -46,7 +46,8 @@ class Patient {
   /// "24 weeks" display string) so the rule-based engine can use it
   /// directly. Use [gestationalAgeDisplay] for the formatted UI string.
   final int gestationalAge;
-  final String edd; // calculated from LMP (Naegele's rule), not manually entered
+  final String
+      edd; // calculated from LMP (Naegele's rule), not manually entered
   final String lastAncVisit;
 
   // Vitals — BP kept as separate systolic/diastolic values throughout,

@@ -21,15 +21,13 @@ def assess(patient, pregnancy, anc_visit):
         "weight": anc_visit.get("weight"),
         "hemoglobin": anc_visit.get("hemoglobin"),
         "blood_glucose": anc_visit.get("blood_glucose"),
-        # Preserve the AI engine's documented defaults when optional ANC
-        # measurements are not collected for this visit.
-        "blood_glucose_type": anc_visit.get("blood_glucose_type") or "fasting",
-        "urine_protein": anc_visit.get("urine_protein") or "Negative",
-        "prior_preeclampsia": pregnancy.get("previous_preeclampsia", False),
-        "prior_gestational_diabetes": pregnancy.get("previous_gestational_diabetes", False),
-        "prior_c_section": pregnancy.get("previous_c_section", False),
-        "plurality": pregnancy.get("pregnancy_type", "singleton"),
+        "blood_glucose_type": anc_visit.get("blood_glucose_type"),
+        "urine_protein": anc_visit.get("urine_protein"),
+        "prior_preeclampsia": pregnancy.get("previous_preeclampsia"),
+        "prior_gestational_diabetes": pregnancy.get("previous_gestational_diabetes"),
+        "prior_c_section": pregnancy.get("previous_c_section"),
+        "plurality": pregnancy.get("pregnancy_type"),
     }
     for field in ("decreased_fetal_movement", "severe_headache_blurred_vision", "epigastric_ruq_pain", "vaginal_bleeding", "fluid_leakage"):
-        ai_input[field] = anc_visit.get(field, False)
+        ai_input[field] = anc_visit.get(field)
     return calculate_risk(ai_input)

@@ -46,8 +46,9 @@ class AppSession {
 
   /// Friendly greeting name for dashboards, falling back to the role
   /// label if the user didn't type a name at login.
-  static String get displayName =>
-      userName.trim().isNotEmpty ? userName.trim() : (currentRole?.shortLabel ?? 'User');
+  static String get displayName => userName.trim().isNotEmpty
+      ? userName.trim()
+      : (currentRole?.shortLabel ?? 'User');
 
   static void logout() {
     currentRole = null;

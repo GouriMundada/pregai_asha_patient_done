@@ -1,10 +1,8 @@
 import 'package:flutter/material.dart';
 import '../session/user_session.dart';
 import '../theme/app_theme.dart';
+import '../localization/app_language.dart';
 
-/// Persistent bottom navigation used by the five main tab screens.
-/// Screens that are pushed on top of the tab flow (e.g. Patient
-/// Details, Risk Result) simply don't include this widget.
 class AppBottomNavigation extends StatelessWidget {
   final int currentIndex;
   final ValueChanged<int> onTap;
@@ -16,15 +14,18 @@ class AppBottomNavigation extends StatelessWidget {
   });
 
   static const _items = [
-    _NavItem(icon: Icons.home_rounded, label: 'Home'),
-    _NavItem(icon: Icons.people_alt_rounded, label: 'Patients'),
-    _NavItem(icon: Icons.health_and_safety_rounded, label: 'Risk'),
-    _NavItem(icon: Icons.menu_book_rounded, label: 'Guidance'),
-    _NavItem(icon: Icons.settings_rounded, label: 'Settings'),
+    _NavItem(icon: Icons.home_rounded, label: 'Home', routeIndex: 0),
+    _NavItem(icon: Icons.people_alt_rounded, label: 'Patients', routeIndex: 1),
+    _NavItem(
+        icon: Icons.health_and_safety_rounded, label: 'Risk', routeIndex: 2),
+    _NavItem(icon: Icons.settings_rounded, label: 'Settings', routeIndex: 3),
   ];
 
   @override
   Widget build(BuildContext context) {
+    final visibleItems =
+        UserSession.isPatient ? [_items[0], _items[3]] : _items;
+
     return Container(
       decoration: BoxDecoration(
         color: AppColors.white,
@@ -37,38 +38,50 @@ class AppBottomNavigation extends StatelessWidget {
         ],
       ),
       child: SafeArea(
+        top: false,
         child: SizedBox(
-          height: 66,
+          height: 72,
           child: Row(
-            children: List.generate(_items.length, (index) {
-              final selected = index == currentIndex;
-              final item = _items[index];
+            children: visibleItems.map((item) {
+              final selected = item.routeIndex == currentIndex;
+
               return Expanded(
                 child: InkWell(
-                  onTap: () => onTap(index),
+                  onTap: () => onTap(item.routeIndex),
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 200),
-                    margin: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
-                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    margin: const EdgeInsets.symmetric(
+                      vertical: 5,
+                      horizontal: 3,
+                    ),
+                    padding: const EdgeInsets.symmetric(vertical: 3),
                     decoration: BoxDecoration(
-                      color: selected ? AppColors.lightPink : Colors.transparent,
+                      color:
+                          selected ? AppColors.lightPink : Colors.transparent,
                       borderRadius: BorderRadius.circular(16),
                     ),
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
+                      mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(
                           item.icon,
-                          color: selected ? AppColors.primary : AppColors.greyText,
-                          size: 24,
+                          color:
+                              selected ? AppColors.primary : AppColors.greyText,
+                          size: 22,
                         ),
-                        const SizedBox(height: 3),
+                        const SizedBox(height: 2),
                         Text(
-                          item.label,
+                          AppLanguage.instance.translate(item.label),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                            color: selected ? AppColors.primary : AppColors.greyText,
+                            fontSize: 10,
+                            fontWeight:
+                                selected ? FontWeight.w700 : FontWeight.w500,
+                            color: selected
+                                ? AppColors.primary
+                                : AppColors.greyText,
                           ),
                         ),
                       ],
@@ -76,7 +89,7 @@ class AppBottomNavigation extends StatelessWidget {
                   ),
                 ),
               );
-            }),
+            }).toList(),
           ),
         ),
       ),
@@ -87,21 +100,34 @@ class AppBottomNavigation extends StatelessWidget {
 class _NavItem {
   final IconData icon;
   final String label;
-  const _NavItem({required this.icon, required this.label});
+  final int routeIndex;
+
+  const _NavItem({
+    required this.icon,
+    required this.label,
+    required this.routeIndex,
+  });
 }
 
-/// Central place that maps a bottom-nav index to its root screen route.
-/// Every tab-root screen calls this so switching tabs behaves the same
-/// way everywhere (replace, so the back stack doesn't pile up).
-void handleTabTap(BuildContext context, int index, int currentIndex) {
+void handleTabTap(
+  BuildContext context,
+  int index,
+  int currentIndex,
+) {
   if (index == currentIndex) return;
-  final homeRoute = UserSession.isDoctor ? '/doctor-home' : '/home';
-  final routes = [
-    homeRoute,
-    '/patient-records',
-    '/risk-assessment',
-    '/health-guidance',
-    '/settings',
-  ];
-  Navigator.of(context).pushReplacementNamed(routes[index]);
+
+  final routes = UserSession.isPatient
+      ? {0: '/patient-home', 3: '/settings'}
+      : {
+          0: UserSession.isDoctor ? '/doctor-home' : '/home',
+          1: '/patient-records',
+          2: '/risk-assessment',
+          3: '/settings',
+        };
+
+  final route = routes[index];
+
+  if (route == null) return;
+
+  Navigator.of(context).pushReplacementNamed(route);
 }

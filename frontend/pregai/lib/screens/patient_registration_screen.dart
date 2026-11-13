@@ -1,6 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import '../localization/app_language.dart';
 import '../data/dummy_data.dart';
 import '../data/patient_repository.dart';
+import '../services/sync_service.dart';
 import '../models/patient.dart';
 import '../theme/app_theme.dart';
 import '../utils/validators.dart';
@@ -12,7 +16,8 @@ class PatientRegistrationScreen extends StatefulWidget {
   const PatientRegistrationScreen({super.key});
 
   @override
-  State<PatientRegistrationScreen> createState() => _PatientRegistrationScreenState();
+  State<PatientRegistrationScreen> createState() =>
+      _PatientRegistrationScreenState();
 }
 
 class _PatientRegistrationScreenState extends State<PatientRegistrationScreen> {
@@ -21,6 +26,8 @@ class _PatientRegistrationScreenState extends State<PatientRegistrationScreen> {
   final _nameController = TextEditingController();
   final _ageController = TextEditingController();
   final _phoneController = TextEditingController();
+  final _emailController = TextEditingController();
+  final _doctorEmailController = TextEditingController();
   final _addressController = TextEditingController();
 
   final _lmpController = TextEditingController();
@@ -42,16 +49,26 @@ class _PatientRegistrationScreenState extends State<PatientRegistrationScreen> {
   String? _relationship = 'Spouse';
 
   bool _isSaving = false;
+  String? _crossFieldError;
 
   final _gravidityOptions = List.generate(8, (i) => i + 1);
   final _parityOptions = List.generate(8, (i) => i);
-  final _relationships = const ['Spouse', 'Parent', 'Sibling', 'Relative', 'Friend', 'Other'];
+  final _relationships = const [
+    'Spouse',
+    'Parent',
+    'Sibling',
+    'Relative',
+    'Friend',
+    'Other'
+  ];
 
   @override
   void dispose() {
     _nameController.dispose();
     _ageController.dispose();
     _phoneController.dispose();
+    _emailController.dispose();
+    _doctorEmailController.dispose();
     _addressController.dispose();
     _lmpController.dispose();
     _eddController.dispose();
@@ -68,7 +85,7 @@ class _PatientRegistrationScreenState extends State<PatientRegistrationScreen> {
       context: context,
       initialDate: now,
       firstDate: DateTime(now.year - 1),
-      lastDate: DateTime(now.year + 1),
+      lastDate: DateTime(now.year, now.month, now.day),
       builder: (context, child) {
         return Theme(
           data: Theme.of(context).copyWith(
@@ -97,113 +114,150 @@ class _PatientRegistrationScreenState extends State<PatientRegistrationScreen> {
   }
 
   Future<void> _savePatient() async {
-  if (!_formKey.currentState!.validate()) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Please fill in all required fields.'),
-      ),
-    );
-    return;
-  }
-
-  if (_preferredLanguage == null ||
-      _gravidity == null ||
-      _parity == null) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Please complete all required selections.'),
-      ),
-    );
-    return;
-  }
-
-  setState(() => _isSaving = true);
-
-  try {
-    final repository = PatientRepository();
-
-    await repository.saveRegistration(
-      name: _nameController.text.trim(),
-      age: int.parse(_ageController.text.trim()),
-      phone: _phoneController.text.trim(),
-      address: _addressController.text.trim(),
-      preferredLanguage: _preferredLanguage!,
-      lmp: _lmpController.text.trim(),
-      gestationalAgeWeeks: int.parse(_gestAgeController.text.trim()),
-      edd: _eddController.text.trim(),
-      gravidity: _gravidity!,
-      parity: _parity!,
-      pregnancyType: _pregnancyType.name,
-      previousPreeclampsia: _previousPreeclampsia,
-      previousGestationalDiabetes: _previousGdm,
-      previousCSection: _previousCSection,
-      emergencyContactName: _emergencyNameController.text.trim(),
-      emergencyContactPhone: _emergencyPhoneController.text.trim(),
-      emergencyContactRelationship: _relationship ?? '',
-      notes: _notesController.text.trim(),
-    );
-
-    if (!mounted) return;
-
-    setState(() => _isSaving = false);
-
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
+    if (_isSaving) return;
+    if (!_formKey.currentState!.validate()) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(AppLanguage.instance
+              .translate('Please fill in all required fields.')),
         ),
-        icon: Container(
-          padding: const EdgeInsets.all(12),
-          decoration: const BoxDecoration(
-            color: AppColors.lightPink,
-            shape: BoxShape.circle,
+      );
+      return;
+    }
+
+    if (_preferredLanguage == null || _gravidity == null || _parity == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(AppLanguage.instance
+              .translate('Please complete all required selections.')),
+        ),
+      );
+      return;
+    }
+
+    if (_parity! >= _gravidity!) {
+      setState(() => _crossFieldError =
+          'Parity must be less than gravidity for an ongoing pregnancy.');
+      return;
+    }
+    final lmp = _parseDisplayDate(_lmpController.text);
+    final ga = int.tryParse(_gestAgeController.text.trim());
+    if (lmp == null || ga == null) return;
+    final weeksFromLmp = DateTime.now().difference(lmp).inDays ~/ 7;
+    if ((weeksFromLmp - ga).abs() > 2) {
+      setState(() => _crossFieldError =
+          'Gestational age differs from the LMP date by more than two weeks. Please check both values.');
+      return;
+    }
+    setState(() => _crossFieldError = null);
+
+    setState(() => _isSaving = true);
+
+    try {
+      final repository = PatientRepository();
+
+      await repository.saveRegistration(
+        name: _nameController.text.trim(),
+        age: int.parse(_ageController.text.trim()),
+        phone: _phoneController.text.trim(),
+        email: _emailController.text.trim(),
+        assignedDoctorEmail: _doctorEmailController.text.trim(),
+        address: _addressController.text.trim(),
+        preferredLanguage: _preferredLanguage!,
+        lmp: _lmpController.text.trim(),
+        gestationalAgeWeeks: int.parse(_gestAgeController.text.trim()),
+        edd: _eddController.text.trim(),
+        gravidity: _gravidity!,
+        parity: _parity!,
+        pregnancyType: _pregnancyType.name,
+        previousPreeclampsia: _previousPreeclampsia,
+        previousGestationalDiabetes: _previousGdm,
+        previousCSection: _previousCSection,
+        emergencyContactName: _emergencyNameController.text.trim(),
+        emergencyContactPhone: _emergencyPhoneController.text.trim(),
+        emergencyContactRelationship: _relationship ?? '',
+        notes: _notesController.text.trim(),
+      );
+      unawaited(SyncService.syncPending());
+
+      if (!mounted) return;
+
+      setState(() => _isSaving = false);
+
+      showDialog(
+        context: context,
+        builder: (context) => AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
           ),
-          child: const Icon(
-            Icons.check_circle_rounded,
-            color: AppColors.success,
-            size: 40,
-          ),
-        ),
-        title: const Text(
-          'Success',
-          textAlign: TextAlign.center,
-        ),
-        content: const Text(
-          'Patient information entered successfully',
-          textAlign: TextAlign.center,
-        ),
-        actions: [
-          SizedBox(
-            width: double.infinity,
-            child: AppButton(
-              label: 'Done',
-              onPressed: () {
-                Navigator.of(context).pop();
-                Navigator.of(context).pop();
-              },
+          icon: Container(
+            padding: const EdgeInsets.all(12),
+            decoration: const BoxDecoration(
+              color: AppColors.lightPink,
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.check_circle_rounded,
+              color: AppColors.success,
+              size: 40,
             ),
           ),
-        ],
-      ),
-    );
-  } catch (e) {
-    if (!mounted) return;
+          title: Text(
+            AppLanguage.instance.translate('Success'),
+            textAlign: TextAlign.center,
+          ),
+          content: Text(
+            AppLanguage.instance.translate(
+                'Patient and pregnancy details are saved on this device. Sync will be retried when the server is available.'),
+            textAlign: TextAlign.center,
+          ),
+          actions: [
+            SizedBox(
+              width: double.infinity,
+              child: AppButton(
+                label: AppLanguage.instance.translate("Done"),
+                onPressed: () {
+                  Navigator.of(context).pop();
+                  Navigator.of(context).pop();
+                },
+              ),
+            ),
+          ],
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
 
-    setState(() => _isSaving = false);
+      setState(() => _isSaving = false);
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Failed to save patient: $e'),
-      ),
-    );
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+              '${AppLanguage.instance.translate('Failed to save patient')}: $e'),
+        ),
+      );
+    }
   }
-}
+
+  DateTime? _parseDisplayDate(String value) {
+    final parts = value.split('/');
+    if (parts.length != 3) return null;
+    final day = int.tryParse(parts[0]);
+    final month = int.tryParse(parts[1]);
+    final year = int.tryParse(parts[2]);
+    if (day == null || month == null || year == null) return null;
+    final parsed = DateTime(year, month, day);
+    return parsed.day == day && parsed.month == month && parsed.year == year
+        ? parsed
+        : null;
+  }
 
   @override
   Widget build(BuildContext context) {
+    AppLanguageScope.maybeOf(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Patient Registration')),
+      appBar: AppBar(
+          title: Text(AppLanguage.instance.translate('Patient Registration'))),
       body: SafeArea(
         child: Form(
           key: _formKey,
@@ -213,45 +267,71 @@ class _PatientRegistrationScreenState extends State<PatientRegistrationScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  "Enter patient's basic information",
+                  AppLanguage.instance
+                      .translate("Enter patient's basic information"),
                   style: Theme.of(context).textTheme.bodyMedium,
                 ),
                 const SizedBox(height: AppMetrics.spaceL),
-
-                const SectionHeader(
-                  title: 'Personal Information',
+                SectionHeader(
+                  title: AppLanguage.instance.translate("Personal Information"),
                   icon: Icons.badge_outlined,
                 ),
                 AppTextField(
-                  label: 'Full Name',
+                  label: AppLanguage.instance.translate("Full Name"),
                   icon: Icons.person_outline,
                   isRequired: true,
                   controller: _nameController,
+                  validator: Validators.personName,
                 ),
                 AppTextField(
-                  label: 'Age',
+                  label: AppLanguage.instance.translate("Age"),
                   icon: Icons.cake_outlined,
                   isRequired: true,
                   keyboardType: TextInputType.number,
                   controller: _ageController,
-                  validator: Validators.numeric('Age'),
+                  validator: Validators.wholeNumber('Age',
+                      min: Validators.patientAgeMin,
+                      max: Validators.patientAgeMax),
                 ),
                 AppTextField(
-                  label: 'Phone Number',
+                  label: AppLanguage.instance.translate("Phone Number"),
                   icon: Icons.phone_outlined,
                   isRequired: true,
                   keyboardType: TextInputType.phone,
                   controller: _phoneController,
+                  validator: Validators.indianMobile,
                 ),
                 AppTextField(
-                  label: 'Address',
+                  label: AppLanguage.instance.translate("Address"),
                   icon: Icons.location_on_outlined,
                   isRequired: true,
                   maxLines: 2,
                   controller: _addressController,
+                  validator: (value) => Validators.requiredText(
+                      AppLanguage.instance.translate("Address"), value),
+                ),
+                AppTextField(
+                  label: AppLanguage.instance
+                      .translate("Patient Email (for account linking)"),
+                  icon: Icons.email_outlined,
+                  keyboardType: TextInputType.emailAddress,
+                  controller: _emailController,
+                  validator: (value) => Validators.email(value),
+                ),
+                Text(
+                    AppLanguage.instance.translate(
+                        'If the patient has a verified PregAI account, enter its email to link this record. The account can also link it later using the same verified email.'),
+                    style: Theme.of(context).textTheme.bodySmall),
+                AppTextField(
+                  label: AppLanguage.instance
+                      .translate("Assigned Doctor Email (optional)"),
+                  icon: Icons.medical_services_outlined,
+                  keyboardType: TextInputType.emailAddress,
+                  controller: _doctorEmailController,
+                  validator: (value) => Validators.email(value),
                 ),
                 AppDropdownField<String>(
-                  label: 'Preferred Language',
+                  label: AppLanguage.instance.translate("Preferred Language"),
                   icon: Icons.translate_rounded,
                   isRequired: true,
                   value: _preferredLanguage,
@@ -259,38 +339,47 @@ class _PatientRegistrationScreenState extends State<PatientRegistrationScreen> {
                   itemLabel: (l) => l,
                   onChanged: (v) => setState(() => _preferredLanguage = v),
                 ),
-
                 const SizedBox(height: AppMetrics.spaceM),
-                const SectionHeader(
-                  title: 'Pregnancy Information',
+                SectionHeader(
+                  title:
+                      AppLanguage.instance.translate("Pregnancy Information"),
                   icon: Icons.pregnant_woman_outlined,
                 ),
                 AppTextField(
-                  label: 'Last Menstrual Period (LMP)',
+                  label: AppLanguage.instance
+                      .translate("Last Menstrual Period (LMP)"),
                   icon: Icons.calendar_today_outlined,
                   isRequired: true,
                   readOnly: true,
                   controller: _lmpController,
                   onTap: _pickLmp,
+                  validator: (value) => Validators.requiredText(
+                      AppLanguage.instance.translate("LMP"), value),
                 ),
                 AppTextField(
-                  label: 'Gestational Age (weeks)',
+                  label:
+                      AppLanguage.instance.translate("Gestational Age (weeks)"),
                   icon: Icons.timelapse_outlined,
                   isRequired: true,
                   keyboardType: TextInputType.number,
                   controller: _gestAgeController,
-                  validator: Validators.numeric('Gestational age'),
+                  validator: Validators.wholeNumber('Gestational age',
+                      min: 0, max: Validators.maxGestationalAgeWeeks),
                 ),
                 AppTextField(
-                  label: 'Expected Delivery Date (EDD)',
+                  label: AppLanguage.instance
+                      .translate("Expected Delivery Date (EDD)"),
                   icon: Icons.event_available_outlined,
                   isRequired: true,
                   readOnly: true,
                   controller: _eddController,
                   hint: 'Auto-calculated from LMP',
+                  validator: (value) => Validators.requiredText(
+                      AppLanguage.instance.translate("EDD"), value),
                 ),
                 AppDropdownField<int>(
-                  label: 'Gravidity (Total Pregnancies)',
+                  label: AppLanguage.instance
+                      .translate("Gravidity (Total Pregnancies)"),
                   icon: Icons.repeat_rounded,
                   isRequired: true,
                   value: _gravidity,
@@ -298,8 +387,15 @@ class _PatientRegistrationScreenState extends State<PatientRegistrationScreen> {
                   itemLabel: (n) => n.toString(),
                   onChanged: (v) => setState(() => _gravidity = v),
                 ),
+                if (_crossFieldError != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: AppMetrics.spaceM),
+                    child: Text(_crossFieldError!,
+                        style: const TextStyle(color: AppColors.danger)),
+                  ),
                 AppDropdownField<int>(
-                  label: 'Parity (Previous Births)',
+                  label: AppLanguage.instance
+                      .translate("Parity (Previous Births)"),
                   icon: Icons.child_care_outlined,
                   isRequired: true,
                   value: _parity,
@@ -308,84 +404,95 @@ class _PatientRegistrationScreenState extends State<PatientRegistrationScreen> {
                   onChanged: (v) => setState(() => _parity = v),
                 ),
                 AppDropdownField<PregnancyType>(
-                  label: 'Pregnancy Type',
+                  label: AppLanguage.instance.translate("Pregnancy Type"),
                   icon: Icons.groups_2_outlined,
                   isRequired: true,
                   value: _pregnancyType,
                   items: PregnancyType.values,
                   itemLabel: (p) => p.label,
-                  onChanged: (v) => setState(() => _pregnancyType = v ?? _pregnancyType),
+                  onChanged: (v) =>
+                      setState(() => _pregnancyType = v ?? _pregnancyType),
                 ),
-
                 const SizedBox(height: AppMetrics.spaceM),
-                const SectionHeader(
-                  title: 'Obstetric History',
-                  subtitle: 'From previous pregnancies, if any',
+                SectionHeader(
+                  title: AppLanguage.instance.translate("Obstetric History"),
+                  subtitle: AppLanguage.instance
+                      .translate("From previous pregnancies, if any"),
                   icon: Icons.history_edu_outlined,
                 ),
                 _YesNoCard(
                   children: [
                     _YesNoRow(
-                      label: 'Previous Preeclampsia',
+                      label: AppLanguage.instance
+                          .translate("Previous Preeclampsia"),
                       value: _previousPreeclampsia,
-                      onChanged: (v) => setState(() => _previousPreeclampsia = v),
+                      onChanged: (v) =>
+                          setState(() => _previousPreeclampsia = v),
                     ),
                     _YesNoRow(
-                      label: 'Previous Gestational Diabetes',
+                      label: AppLanguage.instance
+                          .translate("Previous Gestational Diabetes"),
                       value: _previousGdm,
                       onChanged: (v) => setState(() => _previousGdm = v),
                     ),
                     _YesNoRow(
-                      label: 'Previous C-Section',
+                      label:
+                          AppLanguage.instance.translate("Previous C-Section"),
                       value: _previousCSection,
                       onChanged: (v) => setState(() => _previousCSection = v),
                       isLast: true,
                     ),
                   ],
                 ),
-
                 const SizedBox(height: AppMetrics.spaceM),
-                const SectionHeader(
-                  title: 'Emergency Contact',
+                SectionHeader(
+                  title: AppLanguage.instance.translate("Emergency Contact"),
                   icon: Icons.contact_phone_outlined,
                 ),
                 AppTextField(
-                  label: 'Emergency Contact Name',
+                  label:
+                      AppLanguage.instance.translate("Emergency Contact Name"),
                   icon: Icons.person_pin_outlined,
                   isRequired: true,
                   controller: _emergencyNameController,
+                  validator: (value) => Validators.personName(value,
+                      label: AppLanguage.instance
+                          .translate("Emergency contact name")),
                 ),
                 AppTextField(
-                  label: 'Emergency Contact Number',
+                  label: AppLanguage.instance
+                      .translate("Emergency Contact Number"),
                   icon: Icons.phone_in_talk_outlined,
                   isRequired: true,
                   keyboardType: TextInputType.phone,
                   controller: _emergencyPhoneController,
+                  validator: (value) => Validators.indianMobile(value,
+                      label: AppLanguage.instance
+                          .translate("Emergency contact number")),
                 ),
                 AppDropdownField<String>(
-                  label: 'Relationship',
+                  label: AppLanguage.instance.translate("Relationship"),
                   icon: Icons.diversity_3_outlined,
                   value: _relationship,
                   items: _relationships,
                   itemLabel: (r) => r,
                   onChanged: (v) => setState(() => _relationship = v),
                 ),
-
                 const SizedBox(height: AppMetrics.spaceM),
-                const SectionHeader(
-                  title: 'Additional Information',
+                SectionHeader(
+                  title:
+                      AppLanguage.instance.translate("Additional Information"),
                   icon: Icons.notes_outlined,
                 ),
                 AppTextField(
-                  label: 'Notes / Remarks',
+                  label: AppLanguage.instance.translate("Notes / Remarks"),
                   icon: Icons.edit_note_outlined,
                   maxLines: 4,
                   controller: _notesController,
                 ),
-
                 const SizedBox(height: AppMetrics.spaceL),
                 AppButton(
-                  label: 'Save Patient',
+                  label: AppLanguage.instance.translate("Save Patient"),
                   icon: Icons.save_outlined,
                   isLoading: _isSaving,
                   onPressed: _savePatient,
@@ -407,6 +514,7 @@ class _YesNoCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    AppLanguageScope.maybeOf(context);
     return Container(
       margin: const EdgeInsets.only(bottom: AppMetrics.spaceM),
       decoration: BoxDecoration(
@@ -440,6 +548,7 @@ class _YesNoRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    AppLanguageScope.maybeOf(context);
     return Column(
       children: [
         Padding(
@@ -447,7 +556,8 @@ class _YesNoRow extends StatelessWidget {
           child: Row(
             children: [
               Expanded(
-                child: Text(label, style: Theme.of(context).textTheme.bodyLarge),
+                child:
+                    Text(label, style: Theme.of(context).textTheme.bodyLarge),
               ),
               Switch(
                 value: value,

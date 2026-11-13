@@ -36,16 +36,22 @@ class ClinicalRules {
     'HB_MOD': 'Increase iron-rich food intake (leafy greens, lentils).',
     'GLUCOSE_HIGH': 'Seek immediate assessment for gestational diabetes.',
     'GLUCOSE_MOD': 'Reduce refined sugar and carbohydrate intake.',
-    'PROTEIN_HIGH': 'High proteinuria with elevated BP indicates pre-eclampsia risk.',
+    'PROTEIN_HIGH':
+        'High proteinuria with elevated BP indicates pre-eclampsia risk.',
     'PROTEIN_MOD': 'Mild proteinuria noted; ensure adequate hydration.',
-    'PREV_PE': 'Monitor BP and urine protein at every visit due to prior history.',
+    'PREV_PE':
+        'Monitor BP and urine protein at every visit due to prior history.',
     'PREV_GDM': 'Request a glucose screening test early in this pregnancy.',
     'PLURALITY': 'Multiple pregnancies require more frequent monitoring.',
-    'FHR_HIGH': 'Abnormal fetal heart rate requires immediate clinical evaluation.',
+    'FHR_HIGH':
+        'Abnormal fetal heart rate requires immediate clinical evaluation.',
     'MHR_MOD': 'Unusual maternal heart rate noted; inform your doctor.',
-    'SYM_DFM': 'Decreased fetal movement is an emergency sign — seek care today.',
-    'SYM_HEADACHE': 'Severe headache or blurred vision may indicate pre-eclampsia.',
-    'SYM_PAIN': 'Upper abdominal pain can indicate HELLP syndrome — go to a clinic.',
+    'SYM_DFM':
+        'Decreased fetal movement is an emergency sign — seek care today.',
+    'SYM_HEADACHE':
+        'Severe headache or blurred vision may indicate pre-eclampsia.',
+    'SYM_PAIN':
+        'Upper abdominal pain can indicate HELLP syndrome — go to a clinic.',
     'SYM_BLEEDING': 'Vaginal bleeding requires immediate evaluation.',
     'SYM_FLUID': 'Fluid leakage requires immediate clinical assessment.',
     'PE_TRIAD': 'Pre-eclampsia triad detected. Go to the hospital now.',
@@ -68,13 +74,15 @@ class ClinicalRules {
         fired.add(RuleResult(
           severity: 'high',
           ruleId: 'AGE_HIGH',
-          explanation: 'Maternal age (${p.age} years) is in the high-risk band.',
+          explanation:
+              'Maternal age (${p.age} years) is in the high-risk band.',
         ));
       } else if (p.age! < 20 || p.age! >= 35) {
         fired.add(RuleResult(
           severity: 'moderate',
           ruleId: 'AGE_MOD',
-          explanation: 'Maternal age (${p.age} years) is in the moderate-risk band.',
+          explanation:
+              'Maternal age (${p.age} years) is in the moderate-risk band.',
         ));
       }
     }
@@ -89,13 +97,15 @@ class ClinicalRules {
         fired.add(RuleResult(
           severity: 'high',
           ruleId: 'SBP_HIGH',
-          explanation: 'Systolic BP (${p.systolicBp} mmHg) is at or above 140 mmHg.',
+          explanation:
+              'Systolic BP (${p.systolicBp} mmHg) is at or above 140 mmHg.',
         ));
       } else if (p.systolicBp! >= 130) {
         fired.add(RuleResult(
           severity: 'moderate',
           ruleId: 'SBP_MOD',
-          explanation: 'Systolic BP (${p.systolicBp} mmHg) is mildly elevated (130–139).',
+          explanation:
+              'Systolic BP (${p.systolicBp} mmHg) is mildly elevated (130–139).',
         ));
       }
     }
@@ -106,13 +116,15 @@ class ClinicalRules {
         fired.add(RuleResult(
           severity: 'high',
           ruleId: 'DBP_HIGH',
-          explanation: 'Diastolic BP (${p.diastolicBp} mmHg) is at or above 90 mmHg.',
+          explanation:
+              'Diastolic BP (${p.diastolicBp} mmHg) is at or above 90 mmHg.',
         ));
       } else if (p.diastolicBp! >= 85) {
         fired.add(RuleResult(
           severity: 'moderate',
           ruleId: 'DBP_MOD',
-          explanation: 'Diastolic BP (${p.diastolicBp} mmHg) is mildly elevated (85–89).',
+          explanation:
+              'Diastolic BP (${p.diastolicBp} mmHg) is mildly elevated (85–89).',
         ));
       }
     }
@@ -123,7 +135,8 @@ class ClinicalRules {
         fired.add(RuleResult(
           severity: 'moderate',
           ruleId: 'MHR_MOD',
-          explanation: 'Maternal heart rate (${p.maternalHeartRate} bpm) is outside normal range.',
+          explanation:
+              'Maternal heart rate (${p.maternalHeartRate} bpm) is outside normal range.',
         ));
       }
     }
@@ -134,7 +147,8 @@ class ClinicalRules {
         fired.add(RuleResult(
           severity: 'high',
           ruleId: 'FHR_HIGH',
-          explanation: 'Fetal heart rate (${p.fetalHeartRate} bpm) is outside normal range (110–160).',
+          explanation:
+              'Fetal heart rate (${p.fetalHeartRate} bpm) is outside normal range (110–160).',
         ));
       }
     }
@@ -149,13 +163,15 @@ class ClinicalRules {
         fired.add(RuleResult(
           severity: 'high',
           ruleId: 'HB_HIGH',
-          explanation: 'Hemoglobin (${p.hemoglobin} g/dL) indicates severe anemia (<9.0).',
+          explanation:
+              'Hemoglobin (${p.hemoglobin} g/dL) indicates severe anemia (<9.0).',
         ));
       } else if (p.hemoglobin! < 11.0) {
         fired.add(RuleResult(
           severity: 'moderate',
           ruleId: 'HB_MOD',
-          explanation: 'Hemoglobin (${p.hemoglobin} g/dL) is below normal range (9.0–10.9).',
+          explanation:
+              'Hemoglobin (${p.hemoglobin} g/dL) is below normal range (9.0–10.9).',
         ));
       }
     }
@@ -180,13 +196,15 @@ class ClinicalRules {
         fired.add(RuleResult(
           severity: 'high',
           ruleId: 'GLUCOSE_HIGH',
-          explanation: 'Blood glucose (${p.bloodGlucose} mg/dL, $glucoseType) exceeds high threshold (≥${highThreshold.toInt()}).',
+          explanation:
+              'Blood glucose (${p.bloodGlucose} mg/dL, $glucoseType) exceeds high threshold (≥${highThreshold.toInt()}).',
         ));
       } else if (p.bloodGlucose! >= moderateThreshold) {
         fired.add(RuleResult(
           severity: 'moderate',
           ruleId: 'GLUCOSE_MOD',
-          explanation: 'Blood glucose (${p.bloodGlucose} mg/dL, $glucoseType) is mildly elevated.',
+          explanation:
+              'Blood glucose (${p.bloodGlucose} mg/dL, $glucoseType) is mildly elevated.',
         ));
       }
     }
@@ -204,7 +222,8 @@ class ClinicalRules {
       fired.add(RuleResult(
         severity: 'high',
         ruleId: 'PROTEIN_HIGH',
-        explanation: 'Significant proteinuria noted (${p.urineProtein}) — possible pre-eclampsia.',
+        explanation:
+            'Significant proteinuria noted (${p.urineProtein}) — possible pre-eclampsia.',
       ));
     } else if (proteinLevel == 1) {
       fired.add(RuleResult(
@@ -223,7 +242,8 @@ class ClinicalRules {
       fired.add(RuleResult(
         severity: 'moderate',
         ruleId: 'PREV_PE',
-        explanation: 'Patient has a history of pre-eclampsia — elevated recurrence risk.',
+        explanation:
+            'Patient has a history of pre-eclampsia — elevated recurrence risk.',
       ));
     }
 
@@ -232,16 +252,19 @@ class ClinicalRules {
       fired.add(RuleResult(
         severity: 'moderate',
         ruleId: 'PREV_GDM',
-        explanation: 'Patient has a history of gestational diabetes — elevated recurrence risk.',
+        explanation:
+            'Patient has a history of gestational diabetes — elevated recurrence risk.',
       ));
     }
 
     // Plurality (Singleton vs Twins+)
-    if (p.plurality.toLowerCase().contains('twin') || p.plurality.toLowerCase().contains('multiple')) {
+    if (p.plurality.toLowerCase().contains('twin') ||
+        p.plurality.toLowerCase().contains('multiple')) {
       fired.add(RuleResult(
         severity: 'moderate',
         ruleId: 'PLURALITY',
-        explanation: 'Multiple pregnancy (twins or more) — inherently higher-risk category.',
+        explanation:
+            'Multiple pregnancy (twins or more) — inherently higher-risk category.',
       ));
     }
 
@@ -254,7 +277,8 @@ class ClinicalRules {
       fired.add(RuleResult(
         severity: 'high',
         ruleId: 'SYM_DFM',
-        explanation: 'Decreased fetal movement reported — emergency sign requiring urgent evaluation.',
+        explanation:
+            'Decreased fetal movement reported — emergency sign requiring urgent evaluation.',
       ));
     }
 
@@ -263,7 +287,8 @@ class ClinicalRules {
       fired.add(RuleResult(
         severity: 'high',
         ruleId: 'SYM_HEADACHE',
-        explanation: 'Severe headache or blurred vision reported — possible pre-eclampsia warning.',
+        explanation:
+            'Severe headache or blurred vision reported — possible pre-eclampsia warning.',
       ));
     }
 
@@ -272,7 +297,8 @@ class ClinicalRules {
       fired.add(RuleResult(
         severity: 'high',
         ruleId: 'SYM_PAIN',
-        explanation: 'Epigastric or right upper quadrant pain reported — possible HELLP syndrome.',
+        explanation:
+            'Epigastric or right upper quadrant pain reported — possible HELLP syndrome.',
       ));
     }
 
@@ -281,7 +307,8 @@ class ClinicalRules {
       fired.add(RuleResult(
         severity: 'high',
         ruleId: 'SYM_BLEEDING',
-        explanation: 'Vaginal bleeding reported — requires immediate evaluation.',
+        explanation:
+            'Vaginal bleeding reported — requires immediate evaluation.',
       ));
     }
 
@@ -290,7 +317,8 @@ class ClinicalRules {
       fired.add(RuleResult(
         severity: 'high',
         ruleId: 'SYM_FLUID',
-        explanation: 'Fluid leakage reported — possible premature rupture of membranes.',
+        explanation:
+            'Fluid leakage reported — possible premature rupture of membranes.',
       ));
     }
 
@@ -299,11 +327,14 @@ class ClinicalRules {
     // =========================================================================
 
     // Pre-eclampsia Triad: High BP + Proteinuria + Severe Headache/Blurred Vision
-    if ((p.systolicBp ?? 0) >= 140 && proteinLevel >= 1 && p.severeHeadacheBlurredVision) {
+    if ((p.systolicBp ?? 0) >= 140 &&
+        proteinLevel >= 1 &&
+        p.severeHeadacheBlurredVision) {
       fired.add(RuleResult(
         severity: 'high',
         ruleId: 'PE_TRIAD',
-        explanation: 'Pre-eclampsia triad pattern detected: high BP + proteinuria + headache/vision change.',
+        explanation:
+            'Pre-eclampsia triad pattern detected: high BP + proteinuria + headache/vision change.',
       ));
     }
 

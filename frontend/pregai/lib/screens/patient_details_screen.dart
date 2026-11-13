@@ -1,340 +1,757 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
-import '../models/patient.dart';
+
+import '../data/patient_repository.dart';
+import '../localization/app_language.dart';
+import '../services/auth_api.dart';
+import '../services/sync_service.dart';
+import '../session/user_session.dart';
 import '../theme/app_theme.dart';
-import '../widgets/app_button.dart';
-import '../widgets/patient_card.dart';
-import '../widgets/section_header.dart';
 import 'anc_entry_screen.dart';
-import 'personalized_diet_plan_screen.dart';
+import 'patient_information_edit_screen.dart';
+import 'pregnancy_information_edit_screen.dart';
 import 'risk_assessment_screen.dart';
+import 'risk_result_screen.dart';
 
-class PatientDetailsScreen extends StatelessWidget {
-  final Patient patient;
+class PatientDetailsScreen extends StatefulWidget {
+  final String patientId;
+  final Map<String, dynamic>? initialPatient;
 
-  const PatientDetailsScreen({super.key, required this.patient});
+  const PatientDetailsScreen(
+      {super.key, required this.patientId, this.initialPatient});
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: Text(patient.name)),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(AppMetrics.spaceL),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+  State<PatientDetailsScreen> createState() => _PatientDetailsScreenState();
+}
+
+class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
+  Map<String, dynamic>? _patient;
+  bool _loading = true;
+  bool _refreshing = false;
+  bool _assigningDoctor = false;
+  bool _offline = false;
+  String? _loadError;
+
+  String _t(String value) => AppLanguage.instance.translate(value);
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load({bool refresh = false}) async {
+    if (refresh && mounted) setState(() => _refreshing = true);
+    Map<String, dynamic>? patient;
+    var offline = false;
+    String? loadError;
+    try {
+      patient = await AuthApi.getPatient(widget.patientId);
+    } on AuthApiException catch (error) {
+      if (error.statusCode == null ||
+          (error.statusCode == 404 && !UserSession.isDoctor)) {
+        offline = true;
+      } else {
+        loadError = error.message;
+      }
+    }
+    if (loadError == null) {
+      try {
+        final repository = PatientRepository();
+        final local = await repository.getRegistration(widget.patientId,
+            ownerUserId: UserSession.currentUserId);
+        final localPregnancies =
+            await repository.getPregnancies(widget.patientId);
+        final localVisits = await repository.getAncVisits(widget.patientId);
+        if (patient == null) {
+          patient = widget.initialPatient;
+          if (local != null) {
+            patient = Map<String, dynamic>.from(local)
+              ..['id'] = widget.patientId;
+          }
+          if (patient != null) {
+            patient['pregnancies'] = localPregnancies;
+            patient['anc_visits'] = localVisits;
+            patient['risk_assessments'] = const <Map<String, dynamic>>[];
+          }
+        } else {
+          patient = Map<String, dynamic>.from(patient);
+          if (local != null && local['sync_status'] == 'pending') {
+            for (final key in const [
+              'name',
+              'age',
+              'phone',
+              'address',
+              'preferred_language',
+            ]) {
+              if (local[key] != null) patient[key] = local[key];
+            }
+          }
+          patient['pregnancies'] =
+              _mergeRows(patient['pregnancies'], localPregnancies, idKey: 'id');
+          patient['anc_visits'] =
+              _mergeRows(patient['anc_visits'], localVisits, idKey: 'id');
+        }
+      } on Exception {
+        if (patient == null) {
+          loadError = _t('Could not load patient information.');
+        }
+      }
+    }
+    if (!mounted) return;
+    setState(() {
+      _patient = patient;
+      _offline = offline;
+      _loading = false;
+      _refreshing = false;
+      _loadError = loadError;
+    });
+  }
+
+  Future<void> _assignDoctor(Map<String, dynamic> patient) async {
+    if (_assigningDoctor) return;
+    final emailController = TextEditingController();
+    final email = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(_t('Assign Doctor')),
+        content: TextField(
+          controller: emailController,
+          keyboardType: TextInputType.emailAddress,
+          autofocus: true,
+          decoration: InputDecoration(
+            labelText: _t('Doctor email'),
+            hintText: 'doctor@example.com',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: Text(_t('Cancel')),
+          ),
+          FilledButton(
+            onPressed: () {
+              final value = emailController.text.trim();
+              if (!value.contains('@') || !value.contains('.')) return;
+              Navigator.of(dialogContext).pop(value);
+            },
+            child: Text(_t('Assign')),
+          ),
+        ],
+      ),
+    );
+    emailController.dispose();
+    if (email == null || email.trim().isEmpty || !mounted) return;
+
+    setState(() => _assigningDoctor = true);
+    final normalizedEmail = email.trim().toLowerCase();
+    final values = <String, dynamic>{
+      'name': patient['name'],
+      'age': int.tryParse(patient['age']?.toString() ?? ''),
+      'phone': patient['phone'],
+      'address': patient['address'],
+      'preferred_language': patient['preferred_language'] ?? 'English',
+      'assigned_doctor_email': normalizedEmail,
+    };
+    try {
+      await AuthApi.updatePatient(widget.patientId, values);
+      try {
+        await PatientRepository().updateRegistration(
+          patientId: widget.patientId,
+          ownerUserId: UserSession.currentUserId,
+          values: {'assigned_doctor_email': normalizedEmail},
+          queueSync: false,
+        );
+      } on Exception {
+        // A server-only record does not require a local copy.
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(_t('Doctor assignment saved.'))),
+      );
+      await _load(refresh: true);
+    } on AuthApiException catch (error) {
+      if ((error.statusCode == null || error.statusCode! >= 500)) {
+        try {
+          final savedLocally = await PatientRepository().updateRegistration(
+            patientId: widget.patientId,
+            ownerUserId: UserSession.currentUserId,
+            values: {'assigned_doctor_email': normalizedEmail},
+          );
+          if (savedLocally) {
+            unawaited(SyncService.syncPending());
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(_t(
+                      'Assignment saved on this device. Doctor access starts after synchronization succeeds.')),
+                ),
+              );
+            }
+            await _load(refresh: true);
+            return;
+          }
+        } on Exception {
+          // Show the original server or connectivity error below.
+        }
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(_t(error.message))));
+      }
+    } on Exception {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(_t('Could not save the Doctor assignment.'))),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _assigningDoctor = false);
+    }
+  }
+
+  List<Map<String, dynamic>> _mergeRows(
+      dynamic serverRows, List<Map<String, Object?>> localRows,
+      {required String idKey}) {
+    final merged = <String, Map<String, dynamic>>{};
+    if (serverRows is List) {
+      for (final raw in serverRows.whereType<Map>()) {
+        final row = Map<String, dynamic>.from(raw);
+        final id = row[idKey]?.toString();
+        if (id != null) merged[id] = row;
+      }
+    }
+    for (final raw in localRows) {
+      final row = Map<String, dynamic>.from(raw);
+      final id = row[idKey]?.toString();
+      if (id != null &&
+          (row['sync_status'] == 'pending' || !merged.containsKey(id))) {
+        merged[id] = row;
+      }
+    }
+    final rows = merged.values.toList();
+    rows.sort((a, b) =>
+        (b['visit_date'] ?? b['created_at'] ?? b['assessed_at'] ?? '')
+            .toString()
+            .compareTo(
+                (a['visit_date'] ?? a['created_at'] ?? a['assessed_at'] ?? '')
+                    .toString()));
+    return rows;
+  }
+
+  String _patientName(Map<String, dynamic> patient) {
+    final name = patient['name']?.toString().trim() ?? '';
+    final id = widget.patientId.trim();
+    final uuid = RegExp(
+        r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$');
+    if (name.isNotEmpty && name != id && !uuid.hasMatch(name)) return name;
+    final email = patient['email']?.toString().trim() ?? '';
+    if (email.isNotEmpty) return email;
+    return _t('Patient');
+  }
+
+  List<Map<String, dynamic>> _records(String key) =>
+      (_patient?[key] as List? ?? const [])
+          .whereType<Map>()
+          .map((row) => Map<String, dynamic>.from(row))
+          .toList();
+
+  String _display(dynamic value, {String? fallback}) =>
+      value == null || value.toString().trim().isEmpty
+          ? _t(fallback ?? 'Not recorded')
+          : value.toString();
+
+  String _row(String label, dynamic value) =>
+      '${_t(label)}: ${_display(value)}';
+
+  Future<void> _editPatient(Map<String, dynamic> patient) async {
+    final changed = await Navigator.of(context).push<bool>(MaterialPageRoute(
+      builder: (_) => PatientInformationEditScreen(
+          patientId: widget.patientId, patient: patient),
+    ));
+    if (changed == true) await _load(refresh: true);
+  }
+
+  Future<void> _editPregnancy(Map<String, dynamic>? pregnancy) async {
+    final changed = await Navigator.of(context).push<bool>(MaterialPageRoute(
+      builder: (_) => PregnancyInformationEditScreen(
+          patientId: widget.patientId, pregnancy: pregnancy),
+    ));
+    if (changed == true) await _load(refresh: true);
+  }
+
+  Future<void> _addAnc(
+      Map<String, dynamic> patient, Map<String, dynamic> pregnancy) async {
+    final changed = await Navigator.of(context).push<bool>(MaterialPageRoute(
+      builder: (_) => AncEntryScreen(
+        patientId: widget.patientId,
+        patientName: _patientName(patient),
+        pregnancyId: pregnancy['id']?.toString(),
+      ),
+    ));
+    if (changed == true) await _load(refresh: true);
+  }
+
+  Future<void> _runRiskAssessment() async {
+    await Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => RiskAssessmentScreen(patientId: widget.patientId)));
+    if (mounted) await _load(refresh: true);
+  }
+
+  Map<String, dynamic> _savedAssessmentResult(Map<String, dynamic> record) {
+    final rawRules = record['rules_applied'];
+    List<dynamic> rules = const [];
+    if (rawRules is List) {
+      rules = rawRules;
+    } else if (rawRules is String && rawRules.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(rawRules);
+        if (decoded is List) rules = decoded;
+      } on FormatException {
+        rules = const [];
+      }
+    }
+    return {
+      'risk_level': record['risk_level'],
+      'explanation': (record['risk_reason']?.toString() ?? '')
+          .split(';')
+          .where((text) => text.trim().isNotEmpty)
+          .toList(),
+      'recommendations': (record['recommendation']?.toString() ?? '')
+          .split(';')
+          .where((text) => text.trim().isNotEmpty)
+          .toList(),
+      'triggered_rules': rules,
+      'persistence': 'saved',
+      'assessment_status': 'complete',
+    };
+  }
+
+  Future<void> _viewAssessment(Map<String, dynamic> assessment) async {
+    final patient = _patient;
+    if (patient == null) return;
+    await Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => RiskResultScreen(
+              result: _savedAssessmentResult(assessment),
+              patient: patient,
+            )));
+  }
+
+  Future<void> _showAssessmentHistory(
+      List<Map<String, dynamic>> assessments) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetContext) => SafeArea(
+        child: SizedBox(
+          height: MediaQuery.sizeOf(sheetContext).height * 0.7,
+          child: ListView(
+            padding: const EdgeInsets.all(AppMetrics.spaceL),
             children: [
-              _ProfileHeader(patient: patient),
-              const SizedBox(height: AppMetrics.spaceL),
-
-              const SectionHeader(
-                title: 'Patient Information',
-                icon: Icons.badge_outlined,
-              ),
-              _InfoCard(rows: [
-                _InfoRow('Age', '${patient.age} years'),
-                _InfoRow('Phone', patient.phone),
-                _InfoRow('Address', patient.address),
-                _InfoRow('Preferred Language', patient.preferredLanguage),
-              ]),
-
-              const SizedBox(height: AppMetrics.spaceL),
-              const SectionHeader(
-                title: 'Pregnancy',
-                icon: Icons.pregnant_woman_outlined,
-              ),
-              _InfoCard(rows: [
-                _InfoRow('LMP', patient.lmp),
-                _InfoRow('Gestational Age', patient.gestationalAgeDisplay),
-                _InfoRow('EDD (from LMP)', patient.edd),
-                _InfoRow('Gravidity', '${patient.gravidity}'),
-                _InfoRow('Parity', '${patient.parity}'),
-                _InfoRow('Pregnancy Type', patient.pregnancyType.label),
-                _InfoRow('Previous C-Section', patient.previousCSection ? 'Yes' : 'No'),
-                _InfoRow('Previous Preeclampsia', patient.previousPreeclampsia ? 'Yes' : 'No'),
-                _InfoRow(
-                  'Previous Gestational Diabetes',
-                  patient.previousGestationalDiabetes ? 'Yes' : 'No',
-                ),
-              ]),
-
-              const SizedBox(height: AppMetrics.spaceL),
-              const SectionHeader(
-                title: 'Maternal Measurements',
-                icon: Icons.monitor_heart_outlined,
-              ),
-              _InfoCard(rows: [
-                _InfoRow('Weight', patient.weightDisplay),
-                _InfoRow('Systolic BP', '${patient.systolicBP} mmHg'),
-                _InfoRow('Diastolic BP', '${patient.diastolicBP} mmHg'),
-                _InfoRow('Maternal Heart Rate', '${patient.maternalHeartRate} bpm'),
-                _InfoRow('Temperature', patient.temperatureDisplay),
-                _InfoRow('Hemoglobin', patient.hemoglobinDisplay),
-                _InfoRow('Urine Protein', patient.urineProtein.label),
-              ]),
-
-              const SizedBox(height: AppMetrics.spaceL),
-              const SectionHeader(
-                title: 'Blood Glucose',
-                icon: Icons.bloodtype_outlined,
-              ),
-              _InfoCard(rows: [
-                _InfoRow('Blood Glucose', '${patient.bloodGlucose} mg/dL'),
-                _InfoRow('Measurement Type', patient.glucoseMeasurementType.label),
-              ]),
-
-              const SizedBox(height: AppMetrics.spaceL),
-              const SectionHeader(
-                title: 'Fetal Assessment',
-                icon: Icons.child_friendly_outlined,
-              ),
-              _InfoCard(rows: [
-                _InfoRow('Fetal Heart Rate', '${patient.fetalHeartRate} bpm'),
-                _InfoRow(
-                  'Decreased Fetal Movement',
-                  patient.decreasedFetalMovement ? 'Yes' : 'No',
-                ),
-              ]),
-
-              const SizedBox(height: AppMetrics.spaceL),
-              const SectionHeader(
-                title: 'Warning Symptoms',
-                icon: Icons.warning_amber_rounded,
-              ),
-              _InfoCard(rows: [
-                _InfoRow(
-                  'Severe Headache/Blurred Vision',
-                  patient.severeHeadacheOrBlurredVision ? 'Yes' : 'No',
-                ),
-                _InfoRow('Epigastric/RUQ Pain', patient.epigastricOrRuqPain ? 'Yes' : 'No'),
-                _InfoRow('Vaginal Bleeding', patient.vaginalBleeding ? 'Yes' : 'No'),
-                _InfoRow('Fluid Leakage', patient.fluidLeakage ? 'Yes' : 'No'),
-              ]),
-
-              if (patient.hasWarningSigns) ...[
-                const SizedBox(height: AppMetrics.spaceM),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(AppMetrics.spaceM),
-                  decoration: BoxDecoration(
-                    color: AppColors.danger.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(AppMetrics.cardRadius),
-                    border: Border.all(color: AppColors.danger.withValues(alpha: 0.3)),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: patient.activeWarningSigns
-                        .map((sign) => Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 4),
-                              child: Row(
-                                children: [
-                                  const Icon(Icons.error_rounded, color: AppColors.danger, size: 18),
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    sign,
-                                    style: const TextStyle(color: AppColors.danger, fontWeight: FontWeight.w600),
-                                  ),
-                                ],
-                              ),
-                            ))
-                        .toList(),
-                  ),
-                ),
-              ],
-
-              const SizedBox(height: AppMetrics.spaceL),
-              const SectionHeader(
-                title: 'Latest ANC Visit',
-                icon: Icons.medical_information_outlined,
-              ),
-              _InfoCard(rows: [
-                _InfoRow('Latest Visit', patient.lastAncVisit),
-              ]),
-
-              const SizedBox(height: AppMetrics.spaceL),
-              const SectionHeader(
-                title: 'Risk Status',
-                icon: Icons.health_and_safety_outlined,
-              ),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(AppMetrics.spaceL),
-                decoration: BoxDecoration(
-                  color: AppColors.white,
-                  borderRadius: BorderRadius.circular(AppMetrics.cardRadius),
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppColors.primary.withValues(alpha: 0.08),
-                      blurRadius: 12,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text('Current Risk Level', style: Theme.of(context).textTheme.titleMedium),
-                    RiskBadge(level: patient.riskLevel, large: true),
-                  ],
-                ),
-              ),
-
-              const SizedBox(height: AppMetrics.spaceXL),
-              AppButton(
-                label: 'Add ANC Visit',
-                icon: Icons.add_circle_outline_rounded,
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => AncEntryScreen(patientName: patient.name),
-                  ),
-                ),
-              ),
+              Text(_t('Risk Assessment History'),
+                  style: Theme.of(context).textTheme.titleLarge),
               const SizedBox(height: AppMetrics.spaceM),
-              AppButton(
-                label: 'Risk Assessment',
-                icon: Icons.health_and_safety_outlined,
-                type: AppButtonType.secondary,
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => RiskAssessmentScreen(patient: patient),
+              for (final record in assessments)
+                Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.health_and_safety_outlined),
+                    title: Text(_display(record['risk_level'])),
+                    subtitle: Text(_display(record['assessed_at'])),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () {
+                      Navigator.of(sheetContext).pop();
+                      _viewAssessment(record);
+                    },
                   ),
                 ),
-              ),
-              const SizedBox(height: AppMetrics.spaceM),
-              AppButton(
-                label: 'Nutrition Guidance',
-                icon: Icons.restaurant_menu_rounded,
-                type: AppButtonType.secondary,
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => PersonalizedDietPlanScreen(patient: patient),
-                  ),
-                ),
-              ),
-              const SizedBox(height: AppMetrics.spaceM),
-              AppButton(
-                label: 'View History',
-                icon: Icons.history_rounded,
-                type: AppButtonType.secondary,
-                onPressed: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Visit history is a demo placeholder.')),
-                  );
-                },
-              ),
-              const SizedBox(height: AppMetrics.spaceL),
             ],
           ),
         ),
       ),
     );
   }
-}
 
-class _ProfileHeader extends StatelessWidget {
-  final Patient patient;
-  const _ProfileHeader({required this.patient});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(AppMetrics.spaceL),
-      decoration: BoxDecoration(
-        gradient: AppColors.primaryGradient,
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.primary.withValues(alpha: 0.25),
-            blurRadius: 18,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          CircleAvatar(
-            radius: 32,
-            backgroundColor: Colors.white.withValues(alpha: 0.25),
-            child: Text(
-              patient.name.isNotEmpty ? patient.name[0] : '?',
-              style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w800),
-            ),
-          ),
-          const SizedBox(width: AppMetrics.spaceM),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  patient.name,
-                  style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800),
+  Future<void> _showAncHistory(List<Map<String, dynamic>> visits) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetContext) => SafeArea(
+        child: SizedBox(
+          height: MediaQuery.sizeOf(sheetContext).height * 0.7,
+          child: ListView(
+            padding: const EdgeInsets.all(AppMetrics.spaceL),
+            children: [
+              Text(_t('ANC Visit History'),
+                  style: Theme.of(context).textTheme.titleLarge),
+              const SizedBox(height: AppMetrics.spaceM),
+              for (final row in visits)
+                Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.medical_services_outlined),
+                    title: Text(_display(row['visit_date'])),
+                    subtitle: Text(_row(
+                        'Blood pressure',
+                        row['systolic_bp'] == null ||
+                                row['diastolic_bp'] == null
+                            ? null
+                            : '${row['systolic_bp']}/${row['diastolic_bp']} mmHg')),
+                  ),
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  'Age ${patient.age}  •  GA ${patient.gestationalAgeDisplay}',
-                  style: TextStyle(color: Colors.white.withValues(alpha: 0.9), fontSize: 14),
-                ),
-              ],
-            ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
-}
-
-class _InfoRow {
-  final String label;
-  final String value;
-  _InfoRow(this.label, this.value);
-}
-
-class _InfoCard extends StatelessWidget {
-  final List<_InfoRow> rows;
-  const _InfoCard({required this.rows});
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(AppMetrics.spaceM),
-      decoration: BoxDecoration(
-        color: AppColors.white,
-        borderRadius: BorderRadius.circular(AppMetrics.cardRadius),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.primary.withValues(alpha: 0.08),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
+    AppLanguageScope.maybeOf(context);
+    final patient = _patient;
+    final pregnancies = _records('pregnancies');
+    final visits = _records('anc_visits');
+    final assessments = _records('risk_assessments');
+    final pregnancy = pregnancies.isEmpty ? null : pregnancies.first;
+    final latestVisit = visits.isEmpty ? null : visits.first;
+    final latestAssessment = assessments.isEmpty ? null : assessments.first;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(_t('Patient Details')),
+        actions: [
+          IconButton(
+            tooltip: _t('Refresh'),
+            onPressed:
+                _loading || _refreshing ? null : () => _load(refresh: true),
+            icon: _refreshing
+                ? const SizedBox.square(
+                    dimension: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.refresh_rounded),
           ),
         ],
       ),
-      child: Column(
-        children: List.generate(rows.length, (index) {
-          final row = rows[index];
-          return Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(row.label, style: Theme.of(context).textTheme.bodyMedium),
-                    Flexible(
-                      child: Text(
-                        row.value,
-                        textAlign: TextAlign.right,
-                        style: Theme.of(context).textTheme.titleMedium,
+      body: SafeArea(
+        child: _loading
+            ? const Center(child: CircularProgressIndicator())
+            : patient == null
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(AppMetrics.spaceL),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(_loadError ??
+                              _t('This patient record is not available on this device or server.')),
+                          const SizedBox(height: AppMetrics.spaceM),
+                          OutlinedButton.icon(
+                            onPressed: () => _load(refresh: true),
+                            icon: const Icon(Icons.refresh_rounded),
+                            label: Text(_t('Retry')),
+                          ),
+                        ],
                       ),
                     ),
-                  ],
-                ),
-              ),
-              if (index != rows.length - 1) const Divider(height: 1),
-            ],
-          );
-        }),
+                  )
+                : RefreshIndicator(
+                    onRefresh: () => _load(refresh: true),
+                    child: ListView(
+                      padding: const EdgeInsets.all(AppMetrics.spaceL),
+                      children: [
+                        Text(_patientName(patient),
+                            style: Theme.of(context).textTheme.headlineMedium),
+                        if (_offline) ...[
+                          const SizedBox(height: AppMetrics.spaceS),
+                          Text(
+                            _t('Showing locally saved information. Server refresh was unavailable.'),
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ],
+                        const SizedBox(height: AppMetrics.spaceM),
+                        _interactiveCard(
+                          title: 'Personal Information',
+                          icon: Icons.person_outline_rounded,
+                          summary: _t('View or edit patient details'),
+                          onTap: () => _editPatient(patient),
+                          values: [
+                            _row('Age', patient['age']),
+                            _row('Phone', patient['phone']),
+                            _row('Email', patient['email']),
+                            _row('Address', patient['address']),
+                            _row('Preferred Language',
+                                patient['preferred_language']),
+                          ],
+                          actions: [
+                            _action(
+                              label: 'Edit',
+                              icon: Icons.edit_outlined,
+                              onPressed: () => _editPatient(patient),
+                            ),
+                          ],
+                        ),
+                        if (UserSession.isAshaWorker)
+                          _interactiveCard(
+                            title: 'Doctor Assignment',
+                            icon: Icons.medical_services_outlined,
+                            summary: ((patient['assigned_doctor_id'] ??
+                                            patient['assigned_doctor_email'])
+                                        ?.toString()
+                                        .trim()
+                                        .isNotEmpty ??
+                                    false)
+                                ? _t('A Doctor is assigned to this patient.')
+                                : _t('No Doctor is assigned to this patient.'),
+                            onTap: null,
+                            values: const [],
+                            actions: [
+                              _action(
+                                label: _assigningDoctor
+                                    ? 'Saving...'
+                                    : 'Assign or Reassign Doctor',
+                                icon: Icons.person_add_alt_1_rounded,
+                                onPressed: _assigningDoctor
+                                    ? null
+                                    : () => _assignDoctor(patient),
+                              ),
+                            ],
+                          ),
+                        _interactiveCard(
+                          title: 'Pregnancy Information',
+                          icon: Icons.pregnant_woman_outlined,
+                          summary: pregnancy == null
+                              ? _t('No pregnancy record is available.')
+                              : _row(
+                                  'Gestational Age',
+                                  pregnancy['gestational_age_weeks'] == null
+                                      ? null
+                                      : '${pregnancy['gestational_age_weeks']} weeks'),
+                          onTap: () => _editPregnancy(pregnancy),
+                          values: pregnancy == null
+                              ? const []
+                              : [
+                                  _row('LMP', pregnancy['lmp']),
+                                  _row('EDD', pregnancy['edd']),
+                                  _row('Pregnancy Type',
+                                      pregnancy['pregnancy_type']),
+                                  _row('Gravidity', pregnancy['gravidity']),
+                                  _row('Parity', pregnancy['parity']),
+                                  _row(
+                                      'Previous Preeclampsia',
+                                      _yesNo(
+                                          pregnancy['previous_preeclampsia'])),
+                                  _row(
+                                      'Previous Gestational Diabetes',
+                                      _yesNo(pregnancy[
+                                          'previous_gestational_diabetes'])),
+                                  _row('Previous C-Section',
+                                      _yesNo(pregnancy['previous_c_section'])),
+                                ],
+                          actions: [
+                            _action(
+                              label: pregnancy == null
+                                  ? 'Add Pregnancy Information'
+                                  : 'Edit',
+                              icon: pregnancy == null
+                                  ? Icons.add_circle_outline_rounded
+                                  : Icons.edit_outlined,
+                              onPressed: () => _editPregnancy(pregnancy),
+                            ),
+                          ],
+                        ),
+                        _interactiveCard(
+                          title: 'Latest ANC Visit',
+                          icon: Icons.medical_services_outlined,
+                          summary: latestVisit == null
+                              ? _t('No ANC visit has been recorded.')
+                              : _row('Visit Date', latestVisit['visit_date']),
+                          onTap: visits.isEmpty
+                              ? null
+                              : () => _showAncHistory(visits),
+                          values: latestVisit == null
+                              ? const []
+                              : [
+                                  _row(
+                                      'Blood pressure',
+                                      latestVisit['systolic_bp'] == null ||
+                                              latestVisit['diastolic_bp'] ==
+                                                  null
+                                          ? null
+                                          : '${latestVisit['systolic_bp']}/${latestVisit['diastolic_bp']} mmHg'),
+                                  _row(
+                                      'Weight',
+                                      latestVisit['weight'] == null
+                                          ? null
+                                          : '${latestVisit['weight']} kg'),
+                                  _row(
+                                      'Hemoglobin',
+                                      latestVisit['hemoglobin'] == null
+                                          ? null
+                                          : '${latestVisit['hemoglobin']} g/dL'),
+                                  _row('Clinical Notes', latestVisit['notes']),
+                                ],
+                          actions: [
+                            if (visits.isNotEmpty)
+                              _action(
+                                  label: 'View History',
+                                  icon: Icons.history_rounded,
+                                  onPressed: () => _showAncHistory(visits)),
+                            if (!UserSession.isPatient && pregnancy != null)
+                              _action(
+                                  label: 'Add ANC Visit',
+                                  icon: Icons.add_circle_outline_rounded,
+                                  onPressed: () => _addAnc(patient, pregnancy)),
+                            if (!UserSession.isPatient && pregnancy == null)
+                              Text(_t(
+                                  'Add pregnancy information before recording an ANC visit.')),
+                          ],
+                        ),
+                        _interactiveCard(
+                          title: 'Risk Assessment',
+                          icon: Icons.health_and_safety_outlined,
+                          summary: latestAssessment == null
+                              ? _t('No saved assessment is available.')
+                              : '${_row('Category', latestAssessment['risk_level'])} · ${_row('Assessed', latestAssessment['assessed_at'])}',
+                          onTap: latestAssessment == null
+                              ? (!UserSession.isPatient &&
+                                      pregnancy != null &&
+                                      visits.isNotEmpty
+                                  ? _runRiskAssessment
+                                  : null)
+                              : () => _viewAssessment(latestAssessment),
+                          values: [
+                            if (pregnancy == null)
+                              _t('Pregnancy information is required for risk assessment.'),
+                            if (visits.isEmpty)
+                              _t('An ANC visit with measured values is required for risk assessment.'),
+                          ],
+                          actions: [
+                            if (latestAssessment != null)
+                              _action(
+                                  label: 'View Latest Result',
+                                  icon: Icons.open_in_new_rounded,
+                                  onPressed: () =>
+                                      _viewAssessment(latestAssessment)),
+                            if (assessments.length > 1)
+                              _action(
+                                  label: 'Assessment History',
+                                  icon: Icons.history_rounded,
+                                  onPressed: () =>
+                                      _showAssessmentHistory(assessments)),
+                            if (!UserSession.isPatient)
+                              _action(
+                                  label: 'Run Risk Assessment',
+                                  icon: Icons.health_and_safety_outlined,
+                                  onPressed:
+                                      pregnancy != null && visits.isNotEmpty
+                                          ? _runRiskAssessment
+                                          : null),
+                          ],
+                        ),
+                        const SizedBox(height: AppMetrics.spaceM),
+                        Text(
+                          _t('Clinical decision support does not replace assessment by a qualified healthcare professional.'),
+                          style: Theme.of(context).textTheme.bodySmall,
+                          textAlign: TextAlign.center,
+                        ),
+                      ],
+                    ),
+                  ),
       ),
     );
   }
+
+  dynamic _yesNo(dynamic value) {
+    final isTrue = value == true || value == 1 || value == '1';
+    return _t(isTrue ? 'Yes' : 'No');
+  }
+
+  Widget _action(
+          {required String label,
+          required IconData icon,
+          required VoidCallback? onPressed}) =>
+      OutlinedButton.icon(
+        onPressed: onPressed,
+        icon: Icon(icon, size: 18),
+        label: Text(_t(label)),
+      );
+
+  Widget _interactiveCard({
+    required String title,
+    required IconData icon,
+    required String summary,
+    required VoidCallback? onTap,
+    required List<String> values,
+    required List<Widget> actions,
+  }) =>
+      Card(
+        margin: const EdgeInsets.only(bottom: AppMetrics.spaceM),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Material(
+              color: Colors.transparent,
+              borderRadius: BorderRadius.circular(AppMetrics.cardRadius),
+              child: InkWell(
+                onTap: onTap,
+                borderRadius: BorderRadius.circular(AppMetrics.cardRadius),
+                child: Padding(
+                  padding: const EdgeInsets.all(AppMetrics.spaceM),
+                  child: Row(
+                    children: [
+                      Icon(icon, color: AppColors.primary),
+                      const SizedBox(width: AppMetrics.spaceM),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(_t(title),
+                                style: Theme.of(context).textTheme.titleLarge),
+                            const SizedBox(height: 3),
+                            Text(summary,
+                                style: Theme.of(context).textTheme.bodyMedium),
+                          ],
+                        ),
+                      ),
+                      Icon(
+                        onTap == null
+                            ? Icons.chevron_right_rounded
+                            : Icons.arrow_forward_ios_rounded,
+                        size: 18,
+                        color: AppColors.greyText,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            if (values.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                    AppMetrics.spaceM, 0, AppMetrics.spaceM, AppMetrics.spaceS),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: values
+                      .map((value) => Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 2),
+                            child: Text(value,
+                                style: Theme.of(context).textTheme.bodyMedium),
+                          ))
+                      .toList(),
+                ),
+              ),
+            if (actions.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                    AppMetrics.spaceS, 0, AppMetrics.spaceS, AppMetrics.spaceS),
+                child: Wrap(
+                  spacing: AppMetrics.spaceS,
+                  runSpacing: AppMetrics.spaceS,
+                  children: actions,
+                ),
+              ),
+          ],
+        ),
+      );
 }

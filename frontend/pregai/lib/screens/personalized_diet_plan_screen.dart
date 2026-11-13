@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../localization/app_language.dart';
 import '../data/nutrition_store.dart';
 import '../models/nutrition_plan.dart';
 import '../models/nutrition_profile.dart';
@@ -22,19 +23,56 @@ import 'nutrition_preferences_screen.dart';
 /// always returns null, so this screen shows the honest "not
 /// available yet" empty state below the patient's saved preferences
 /// — never a fabricated meal plan.
-class PersonalizedDietPlanScreen extends StatelessWidget {
+class PersonalizedDietPlanScreen extends StatefulWidget {
   final Patient patient;
   const PersonalizedDietPlanScreen({super.key, required this.patient});
+
+  @override
+  State<PersonalizedDietPlanScreen> createState() =>
+      _PersonalizedDietPlanScreenState();
+}
+
+class _PersonalizedDietPlanScreenState
+    extends State<PersonalizedDietPlanScreen> {
+  NutritionProfile? _profile;
+  bool _loading = true;
+  String? _loadError;
 
   static const _service = NutritionPersonalizationService();
 
   @override
+  void initState() {
+    super.initState();
+    _loadProfile();
+  }
+
+  Future<void> _loadProfile() async {
+    try {
+      final profile = await NutritionStore.profileFor(widget.patient.id);
+      if (mounted) setState(() => _profile = profile);
+    } on Exception {
+      if (mounted) {
+        setState(() => _loadError = AppLanguage.instance.translate(
+            'Could not load nutrition preferences from this device.'));
+      }
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final profile = NutritionStore.profileFor(patient.id);
-    final plan = profile == null ? null : _service.buildPlan(patient: patient, profile: profile);
+    AppLanguageScope.maybeOf(context);
+    final patient = widget.patient;
+    final profile = _profile;
+    final plan = profile == null
+        ? null
+        : _service.buildPlan(patient: patient, profile: profile);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('🥗 Personalized Diet Plan')),
+      appBar: AppBar(
+          title: Text(
+              AppLanguage.instance.translate('🥗 Personalized Diet Plan'))),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(AppMetrics.spaceL),
@@ -53,25 +91,37 @@ class PersonalizedDietPlanScreen extends StatelessWidget {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(Icons.info_outline_rounded, color: AppColors.accentRed, size: 20),
+                    const Icon(Icons.info_outline_rounded,
+                        color: AppColors.accentRed, size: 20),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'This is personalized guidance based on your own information — not a generic diet chart.',
+                        AppLanguage.instance.translate(
+                            'This is personalized guidance based on your own information — not a generic diet chart.'),
                         style: Theme.of(context).textTheme.bodyMedium,
                       ),
                     ),
                   ],
                 ),
               ),
-
               const SizedBox(height: AppMetrics.spaceL),
-              if (profile == null)
+              if (_loading)
+                const Center(
+                    child: Padding(
+                        padding: EdgeInsets.all(24),
+                        child: CircularProgressIndicator()))
+              else if (_loadError != null)
+                Text(_loadError!,
+                    style: const TextStyle(color: AppColors.danger))
+              else if (profile == null)
                 _SetupPrompt(patient: patient)
               else ...[
                 _PreferencesSummaryCard(patient: patient, profile: profile),
                 const SizedBox(height: AppMetrics.spaceL),
-                if (plan == null) const _EmptyPlanState() else _PlanContent(plan: plan),
+                if (plan == null)
+                  const _EmptyPlanState()
+                else
+                  _PlanContent(plan: plan),
               ],
               const SizedBox(height: AppMetrics.spaceL),
             ],
@@ -88,6 +138,7 @@ class _Header extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    AppLanguageScope.maybeOf(context);
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(AppMetrics.spaceL),
@@ -106,13 +157,15 @@ class _Header extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'For ${patient.name}',
-            style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800),
+            '${AppLanguage.instance.translate('For')} ${patient.name}',
+            style: const TextStyle(
+                color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 4),
           Text(
-            'Pregnancy Stage: ${patient.gestationalAgeDisplay}',
-            style: TextStyle(color: Colors.white.withValues(alpha: 0.9), fontSize: 14),
+            '${AppLanguage.instance.translate('Pregnancy Stage')}: ${patient.gestationalAgeDisplay}',
+            style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.9), fontSize: 14),
           ),
         ],
       ),
@@ -126,6 +179,7 @@ class _SetupPrompt extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    AppLanguageScope.maybeOf(context);
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(AppMetrics.spaceL),
@@ -145,19 +199,22 @@ class _SetupPrompt extends StatelessWidget {
         children: [
           const Icon(Icons.tune_rounded, color: AppColors.primary, size: 28),
           const SizedBox(height: AppMetrics.spaceM),
-          Text('Set up nutrition preferences', style: Theme.of(context).textTheme.titleLarge),
+          Text(AppLanguage.instance.translate('Set up nutrition preferences'),
+              style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 6),
           Text(
-            'Add a food budget, dietary pattern, and food preferences so guidance can be '
-            'personalized for ${patient.name}.',
+            AppLanguage.instance.translate(
+                'Set your food budget, dietary pattern, and preferences to receive personalized guidance.'),
             style: Theme.of(context).textTheme.bodyMedium,
           ),
           const SizedBox(height: AppMetrics.spaceM),
           AppButton(
-            label: 'Set Up Nutrition Preferences',
+            label:
+                AppLanguage.instance.translate("Set Up Nutrition Preferences"),
             icon: Icons.tune_rounded,
             onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => NutritionPreferencesScreen(patient: patient)),
+              MaterialPageRoute(
+                  builder: (_) => NutritionPreferencesScreen(patient: patient)),
             ),
           ),
         ],
@@ -173,6 +230,7 @@ class _PreferencesSummaryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    AppLanguageScope.maybeOf(context);
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(AppMetrics.spaceM),
@@ -193,13 +251,16 @@ class _PreferencesSummaryCard extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text('Your Nutrition Preferences', style: Theme.of(context).textTheme.titleMedium),
+              Text(AppLanguage.instance.translate('Your Nutrition Preferences'),
+                  style: Theme.of(context).textTheme.titleMedium),
               TextButton.icon(
                 onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => NutritionPreferencesScreen(patient: patient)),
+                  MaterialPageRoute(
+                      builder: (_) =>
+                          NutritionPreferencesScreen(patient: patient)),
                 ),
                 icon: const Icon(Icons.edit_outlined, size: 16),
-                label: const Text('Edit'),
+                label: Text(AppLanguage.instance.translate('Edit')),
               ),
             ],
           ),
@@ -209,7 +270,9 @@ class _PreferencesSummaryCard extends StatelessWidget {
           _row(
             context,
             'Food Preferences',
-            profile.foodPreferences.isEmpty ? 'None selected' : profile.foodPreferences.join(', '),
+            profile.foodPreferences.isEmpty
+                ? 'None selected'
+                : profile.foodPreferences.join(', '),
           ),
           _row(
             context,
@@ -250,6 +313,7 @@ class _EmptyPlanState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    AppLanguageScope.maybeOf(context);
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(AppMetrics.spaceL),
@@ -261,16 +325,17 @@ class _EmptyPlanState extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(Icons.hourglass_empty_rounded, color: AppColors.greyText, size: 28),
+          const Icon(Icons.hourglass_empty_rounded,
+              color: AppColors.greyText, size: 28),
           const SizedBox(height: AppMetrics.spaceM),
           Text(
-            'Personalized nutrition guidance is not available yet.',
+            AppLanguage.instance.translate(
+                'Personalized nutrition guidance is not available yet.'),
             style: Theme.of(context).textTheme.titleMedium,
           ),
           const SizedBox(height: 6),
           Text(
-            'Your plan will appear here once the validated nutrition rules are configured. '
-            'Your preferences above are already saved and will be used as soon as they are.',
+            '${AppLanguage.instance.translate('Your plan will appear here once the validated nutrition rules are configured.')} ${AppLanguage.instance.translate('Your preferences above are already saved and will be used as soon as they are.')}',
             style: Theme.of(context).textTheme.bodyMedium,
           ),
         ],
@@ -285,23 +350,30 @@ class _PlanContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    AppLanguageScope.maybeOf(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SectionHeader(title: 'Meal Suggestions', icon: Icons.restaurant_menu_rounded),
+        SectionHeader(
+            title: AppLanguage.instance.translate("Meal Suggestions"),
+            icon: Icons.restaurant_menu_rounded),
         ...plan.mealSuggestions.map((rec) => Padding(
               padding: const EdgeInsets.only(bottom: AppMetrics.spaceM),
               child: _RecommendationCard(recommendation: rec),
             )),
         if (plan.locallyAvailableOptions.isNotEmpty) ...[
           const SizedBox(height: AppMetrics.spaceM),
-          const SectionHeader(title: 'Locally Available Options', icon: Icons.storefront_outlined),
+          SectionHeader(
+              title:
+                  AppLanguage.instance.translate("Locally Available Options"),
+              icon: Icons.storefront_outlined),
           Wrap(
             spacing: 8,
             runSpacing: 8,
             children: plan.locallyAvailableOptions
                 .map((food) => Chip(
-                      avatar: const Icon(Icons.check_circle, size: 16, color: AppColors.success),
+                      avatar: const Icon(Icons.check_circle,
+                          size: 16, color: AppColors.success),
                       label: Text(food),
                       backgroundColor: AppColors.lightPink,
                     ))
@@ -319,6 +391,7 @@ class _RecommendationCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    AppLanguageScope.maybeOf(context);
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(AppMetrics.spaceM),
@@ -338,24 +411,33 @@ class _RecommendationCard extends StatelessWidget {
         children: [
           Text(
             recommendation.mealContext,
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(color: AppColors.primary),
+            style: Theme.of(context)
+                .textTheme
+                .titleMedium
+                ?.copyWith(color: AppColors.primary),
           ),
           const SizedBox(height: 4),
-          Text(recommendation.suggestion, style: Theme.of(context).textTheme.bodyLarge),
+          Text(recommendation.suggestion,
+              style: Theme.of(context).textTheme.bodyLarge),
           if (recommendation.affordableAlternative != null) ...[
             const SizedBox(height: 8),
             Text(
-              'Affordable alternative: ${recommendation.affordableAlternative}',
+              AppLanguage.instance.translate(
+                  '${AppLanguage.instance.translate('Affordable alternative:')} ${recommendation.affordableAlternative}'),
               style: Theme.of(context).textTheme.bodyMedium,
             ),
           ],
           const Divider(height: 20),
           Text(
-            'Why this was suggested',
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
+            AppLanguage.instance.translate('Why this was suggested'),
+            style: Theme.of(context)
+                .textTheme
+                .bodyMedium
+                ?.copyWith(fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 4),
-          Text(recommendation.explanation, style: Theme.of(context).textTheme.bodyMedium),
+          Text(recommendation.explanation,
+              style: Theme.of(context).textTheme.bodyMedium),
         ],
       ),
     );

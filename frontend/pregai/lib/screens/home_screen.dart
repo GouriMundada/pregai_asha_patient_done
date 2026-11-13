@@ -1,13 +1,11 @@
 import 'package:flutter/material.dart';
+import '../localization/app_language.dart';
 import '../theme/app_theme.dart';
 import '../widgets/action_card.dart';
 import '../widgets/bottom_navigation.dart';
 import '../widgets/logout_helper.dart';
 import 'patient_registration_screen.dart';
 import 'anc_entry_screen.dart';
-import 'patient_records_screen.dart';
-import 'risk_assessment_screen.dart';
-import 'health_guidance_screen.dart';
 import 'reports_screen.dart';
 
 class HomeScreen extends StatelessWidget {
@@ -15,45 +13,42 @@ class HomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    AppLanguageScope.maybeOf(context);
     final actions = [
       _QuickAction(
         icon: Icons.person_add_alt_1_rounded,
-        title: 'Patient Registration',
-        subtitle: 'Register a new patient',
+        title: AppLanguage.instance.translate('Patient Registration'),
+        subtitle: AppLanguage.instance.translate('Register a new patient'),
         onTap: () => Navigator.of(context).push(
           MaterialPageRoute(builder: (_) => const PatientRegistrationScreen()),
         ),
       ),
       _QuickAction(
         icon: Icons.medical_services_outlined,
-        title: 'ANC Entry',
-        subtitle: 'Enter antenatal care details',
+        title: AppLanguage.instance.translate('ANC Entry'),
+        subtitle:
+            AppLanguage.instance.translate('Enter antenatal care details'),
         onTap: () => Navigator.of(context).push(
           MaterialPageRoute(builder: (_) => const AncEntryScreen()),
         ),
       ),
       _QuickAction(
         icon: Icons.folder_shared_outlined,
-        title: 'Patient Records',
-        subtitle: 'View saved patient information',
+        title: AppLanguage.instance.translate('Patient Records'),
+        subtitle:
+            AppLanguage.instance.translate('View saved patient information'),
         onTap: () => Navigator.of(context).pushNamed('/patient-records'),
       ),
       _QuickAction(
         icon: Icons.health_and_safety_outlined,
-        title: 'Risk Assessment',
-        subtitle: 'Assess maternal health risk',
+        title: AppLanguage.instance.translate('Risk Assessment'),
+        subtitle: AppLanguage.instance.translate('Assess maternal health risk'),
         onTap: () => Navigator.of(context).pushNamed('/risk-assessment'),
       ),
       _QuickAction(
-        icon: Icons.menu_book_outlined,
-        title: 'Health Guidance',
-        subtitle: 'Maternal health information',
-        onTap: () => Navigator.of(context).pushNamed('/health-guidance'),
-      ),
-      _QuickAction(
         icon: Icons.analytics_outlined,
-        title: 'Reports',
-        subtitle: 'View health summaries',
+        title: AppLanguage.instance.translate('Reports'),
+        subtitle: AppLanguage.instance.translate('View health summaries'),
         onTap: () => Navigator.of(context).push(
           MaterialPageRoute(builder: (_) => const ReportsScreen()),
         ),
@@ -74,7 +69,7 @@ class HomeScreen extends StatelessWidget {
               ),
               sliver: SliverToBoxAdapter(
                 child: Text(
-                  'Quick Actions',
+                  AppLanguage.instance.translate('Quick Actions'),
                   style: Theme.of(context).textTheme.headlineMedium,
                 ),
               ),
@@ -121,6 +116,7 @@ class HomeScreen extends StatelessWidget {
 class _Header extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
+    AppLanguageScope.maybeOf(context);
     return Container(
       margin: const EdgeInsets.fromLTRB(
         AppMetrics.spaceL,
@@ -146,18 +142,18 @@ class _Header extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Hello! 👋',
-                  style: TextStyle(
+                Text(
+                  AppLanguage.instance.translate('Hello!'),
+                  style: const TextStyle(
                     color: Colors.white,
                     fontSize: 22,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
                 const SizedBox(height: 6),
-                const Text(
-                  'Welcome to PregAI',
-                  style: TextStyle(
+                Text(
+                  AppLanguage.instance.translate('Welcome to PregAI'),
+                  style: const TextStyle(
                     color: Colors.white,
                     fontSize: 18,
                     fontWeight: FontWeight.w600,
@@ -165,7 +161,7 @@ class _Header extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'Maternal Care Assistant',
+                  AppLanguage.instance.translate('Maternal Care Assistant'),
                   style: TextStyle(
                     color: Colors.white.withValues(alpha: 0.9),
                     fontSize: 14,
@@ -175,7 +171,7 @@ class _Header extends StatelessWidget {
             ),
           ),
           IconButton(
-            tooltip: 'Log out',
+            tooltip: AppLanguage.instance.translate('Log Out'),
             onPressed: () => confirmLogout(context),
             icon: Container(
               padding: const EdgeInsets.all(10),
@@ -183,7 +179,8 @@ class _Header extends StatelessWidget {
                 color: Colors.white.withValues(alpha: 0.18),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(Icons.logout_rounded, color: Colors.white, size: 22),
+              child: const Icon(Icons.logout_rounded,
+                  color: Colors.white, size: 22),
             ),
           ),
         ],

@@ -109,7 +109,8 @@ class PatientCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(patient.name, style: Theme.of(context).textTheme.titleMedium),
+                    Text(patient.name,
+                        style: Theme.of(context).textTheme.titleMedium),
                     const SizedBox(height: 4),
                     Text(
                       'Age: ${patient.age}  •  GA: ${patient.gestationalAgeDisplay}',
@@ -135,7 +136,8 @@ class PatientCard extends StatelessWidget {
                 children: [
                   RiskBadge(level: patient.riskLevel),
                   const SizedBox(height: 22),
-                  const Icon(Icons.chevron_right_rounded, color: AppColors.greyText),
+                  const Icon(Icons.chevron_right_rounded,
+                      color: AppColors.greyText),
                 ],
               ),
             ],

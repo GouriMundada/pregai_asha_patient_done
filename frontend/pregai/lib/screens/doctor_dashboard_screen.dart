@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../localization/app_language.dart';
 import '../session/user_session.dart';
 import '../theme/app_theme.dart';
 import '../widgets/action_card.dart';
@@ -7,7 +8,7 @@ import '../widgets/logout_helper.dart';
 import 'reports_screen.dart';
 
 /// Doctor's dashboard — a tab-root screen reusing the same
-/// PatientRecordsScreen/RiskAssessmentScreen/HealthGuidanceScreen/
+/// PatientRecordsScreen/RiskAssessmentScreen/
 /// SettingsScreen as the ASHA dashboard via the shared bottom nav
 /// (see widgets/bottom_navigation.dart's handleTabTap), plus a direct
 /// Reports quick action. No Doctor-only screens needed to be created
@@ -18,32 +19,28 @@ class DoctorDashboardScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    AppLanguageScope.maybeOf(context);
     final actions = [
       _QuickAction(
         icon: Icons.folder_shared_outlined,
-        title: 'Patient Records',
-        subtitle: 'Patients under your care',
+        title: AppLanguage.instance.translate("Patient Records"),
+        subtitle: AppLanguage.instance.translate("Patients under your care"),
         onTap: () => Navigator.of(context).pushNamed('/patient-records'),
       ),
       _QuickAction(
         icon: Icons.health_and_safety_outlined,
-        title: 'Risk Assessment',
-        subtitle: 'Vitals, labs, and risk status',
+        title: AppLanguage.instance.translate("Risk Assessment"),
+        subtitle:
+            AppLanguage.instance.translate("Vitals, labs, and risk status"),
         onTap: () => Navigator.of(context).pushNamed('/risk-assessment'),
       ),
       _QuickAction(
         icon: Icons.analytics_outlined,
-        title: 'Reports',
-        subtitle: 'Clinical summaries',
+        title: AppLanguage.instance.translate("Reports"),
+        subtitle: AppLanguage.instance.translate("Clinical summaries"),
         onTap: () => Navigator.of(context).push(
           MaterialPageRoute(builder: (_) => const ReportsScreen()),
         ),
-      ),
-      _QuickAction(
-        icon: Icons.menu_book_outlined,
-        title: 'Health Guidance',
-        subtitle: 'Maternal health information',
-        onTap: () => Navigator.of(context).pushNamed('/health-guidance'),
       ),
     ];
 
@@ -60,7 +57,8 @@ class DoctorDashboardScreen extends StatelessWidget {
                 AppMetrics.spaceL,
               ),
               sliver: SliverToBoxAdapter(
-                child: Text('Quick Actions', style: Theme.of(context).textTheme.headlineMedium),
+                child: Text(AppLanguage.instance.translate('Quick Actions'),
+                    style: Theme.of(context).textTheme.headlineMedium),
               ),
             ),
             SliverPadding(
@@ -105,8 +103,10 @@ class DoctorDashboardScreen extends StatelessWidget {
 class _Header extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
+    AppLanguageScope.maybeOf(context);
     return Container(
-      margin: const EdgeInsets.fromLTRB(AppMetrics.spaceL, AppMetrics.spaceL, AppMetrics.spaceL, 0),
+      margin: const EdgeInsets.fromLTRB(
+          AppMetrics.spaceL, AppMetrics.spaceL, AppMetrics.spaceL, 0),
       padding: const EdgeInsets.all(AppMetrics.spaceL),
       decoration: BoxDecoration(
         gradient: AppColors.primaryGradient,
@@ -125,20 +125,29 @@ class _Header extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Welcome, Doctor 👋',
-                  style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w700),
+                Text(
+                  AppLanguage.instance.translate('Welcome, Doctor 👋'),
+                  style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 6),
-                const Text(
-                  'Clinical Monitoring Dashboard',
-                  style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w500),
+                Text(
+                  AppLanguage.instance
+                      .translate('Clinical Monitoring Dashboard'),
+                  style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500),
                 ),
                 if (UserSession.currentUserId.isNotEmpty) ...[
                   const SizedBox(height: 2),
                   Text(
-                    'Signed in as ${UserSession.currentUserId}',
-                    style: TextStyle(color: Colors.white.withValues(alpha: 0.85), fontSize: 12),
+                    '${AppLanguage.instance.translate('Signed in as')}: ${UserSession.displayName}',
+                    style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.85),
+                        fontSize: 12),
                     overflow: TextOverflow.ellipsis,
                   ),
                 ],
@@ -146,12 +155,15 @@ class _Header extends StatelessWidget {
             ),
           ),
           IconButton(
-            tooltip: 'Log out',
+            tooltip: AppLanguage.instance.translate("Log out"),
             onPressed: () => confirmLogout(context),
             icon: Container(
               padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.18), shape: BoxShape.circle),
-              child: const Icon(Icons.logout_rounded, color: Colors.white, size: 22),
+              decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.18),
+                  shape: BoxShape.circle),
+              child: const Icon(Icons.logout_rounded,
+                  color: Colors.white, size: 22),
             ),
           ),
         ],
@@ -166,5 +178,9 @@ class _QuickAction {
   final String subtitle;
   final VoidCallback onTap;
 
-  _QuickAction({required this.icon, required this.title, required this.subtitle, required this.onTap});
+  _QuickAction(
+      {required this.icon,
+      required this.title,
+      required this.subtitle,
+      required this.onTap});
 }

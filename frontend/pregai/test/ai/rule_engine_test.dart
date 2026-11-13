@@ -4,7 +4,6 @@ import 'package:pregai/ai/rule_engine.dart';
 
 void main() {
   group('PregAI Rule Engine Tests', () {
-    
     test('Case 1: Low Risk - Routine Checkup', () {
       // A healthy 26-year-old at 24 weeks with normal vitals and labs
       final patient = PatientData(
@@ -32,15 +31,15 @@ void main() {
     });
 
     test('Case 2: Moderate Risk - Borderline Hypertension', () {
-      // A 31-year-old with mildly elevated systolic and diastolic BP, 
+      // A 31-year-old with mildly elevated systolic and diastolic BP,
       // and mildly elevated glucose
       final patient = PatientData(
         age: 31,
         gestationalAgeWeeks: 30,
         gravidity: 1,
         parity: 0,
-        systolicBp: 134,  // Moderate: 130-139
-        diastolicBp: 88,  // Moderate: 85-89
+        systolicBp: 134, // Moderate: 130-139
+        diastolicBp: 88, // Moderate: 85-89
         hemoglobin: 11.4,
         bloodGlucose: 101, // Moderate for fasting: 96-125
         bloodGlucoseType: 'fasting',
@@ -69,11 +68,11 @@ void main() {
         parity: 0,
         systolicBp: 122,
         diastolicBp: 80,
-        hemoglobin: 8.1,  // High risk: < 9.0
+        hemoglobin: 8.1, // High risk: < 9.0
         bloodGlucose: 92,
         bloodGlucoseType: 'fasting',
         urineProtein: 'Negative',
-        fluidLeakage: true,  // High risk symptom
+        fluidLeakage: true, // High risk symptom
         maternalHeartRate: 95,
         fetalHeartRate: 142,
       );
@@ -94,17 +93,17 @@ void main() {
       // - Severe headache/blurred vision
       // This triggers the PE_TRIAD compound rule
       final patient = PatientData(
-        age: 17,  // High risk: < 18
+        age: 17, // High risk: < 18
         gestationalAgeWeeks: 33,
         gravidity: 1,
         parity: 0,
-        systolicBp: 142,  // High: ≥ 140
-        diastolicBp: 92,  // High: ≥ 90
+        systolicBp: 142, // High: ≥ 140
+        diastolicBp: 92, // High: ≥ 90
         hemoglobin: 10.2, // Moderate: 9.0-10.9
         bloodGlucose: 98,
         bloodGlucoseType: 'fasting',
-        urineProtein: '1+',  // Moderate proteinuria
-        severeHeadacheBlurredVision: true,  // High risk symptom
+        urineProtein: '1+', // Moderate proteinuria
+        severeHeadacheBlurredVision: true, // High risk symptom
         maternalHeartRate: 88,
         fetalHeartRate: 155,
       );
@@ -117,7 +116,8 @@ void main() {
       expect(result.triggeredRules.contains('SBP_HIGH'), true);
       expect(result.triggeredRules.contains('DBP_HIGH'), true);
       expect(result.triggeredRules.contains('SYM_HEADACHE'), true);
-      expect(result.triggeredRules.contains('PE_TRIAD'), true); // Compound rule fired
+      expect(result.triggeredRules.contains('PE_TRIAD'),
+          true); // Compound rule fired
       expect(result.flagForDoctor, true);
     });
 
@@ -126,17 +126,17 @@ void main() {
       // - Mildly elevated glucose (for fasting)
       // - History of prior gestational diabetes
       final patient = PatientData(
-        age: 36,  // Moderate: 35-39
+        age: 36, // Moderate: 35-39
         gestationalAgeWeeks: 26,
         gravidity: 3,
         parity: 2,
         systolicBp: 126,
         diastolicBp: 82,
         hemoglobin: 11.6,
-        bloodGlucose: 118,  // Moderate for fasting: 96-125
+        bloodGlucose: 118, // Moderate for fasting: 96-125
         bloodGlucoseType: 'fasting',
         urineProtein: 'Negative',
-        priorGestationalDiabetes: true,  // Moderate risk flag
+        priorGestationalDiabetes: true, // Moderate risk flag
         maternalHeartRate: 76,
         fetalHeartRate: 143,
       );
@@ -158,7 +158,7 @@ void main() {
     test('All values null - should return Low Risk with no rules', () {
       final patient = PatientData();
       final result = RuleEngine.calculateRisk(patient);
-      
+
       expect(result.riskLevel, 'Low');
       expect(result.riskScore, 0);
       expect(result.triggeredRules, isEmpty);
@@ -168,17 +168,17 @@ void main() {
     test('Multiple high-severity flags - score capped at 100', () {
       // Triggering many high-risk rules should cap score at 100
       final patient = PatientData(
-        age: 17,  // HIGH
-        systolicBp: 145,  // HIGH
-        diastolicBp: 92,  // HIGH
-        hemoglobin: 8.0,  // HIGH
-        fetalHeartRate: 105,  // HIGH (< 110)
-        decreasedFetalMovement: true,  // HIGH
-        vaginalBleeding: true,  // HIGH
+        age: 17, // HIGH
+        systolicBp: 145, // HIGH
+        diastolicBp: 92, // HIGH
+        hemoglobin: 8.0, // HIGH
+        fetalHeartRate: 105, // HIGH (< 110)
+        decreasedFetalMovement: true, // HIGH
+        vaginalBleeding: true, // HIGH
       );
 
       final result = RuleEngine.calculateRisk(patient);
-      
+
       expect(result.riskScore, lessThanOrEqualTo(100));
       expect(result.riskLevel, 'High');
     });
@@ -208,11 +208,11 @@ void main() {
       final patient = PatientData(
         systolicBp: 145,
         urineProtein: '2+',
-        severeHeadacheBlurredVision: false,  // Missing this component
+        severeHeadacheBlurredVision: false, // Missing this component
       );
 
       final result = RuleEngine.calculateRisk(patient);
-      
+
       // Should have SBP_HIGH and PROTEIN_HIGH, but NOT PE_TRIAD
       expect(result.triggeredRules.contains('SBP_HIGH'), true);
       expect(result.triggeredRules.contains('PROTEIN_HIGH'), true);
@@ -226,7 +226,7 @@ void main() {
       );
 
       final result = RuleEngine.calculateRisk(patient);
-      
+
       expect(result.triggeredRules.contains('PLURALITY'), true);
       expect(result.riskLevel, 'Moderate');
     });
@@ -244,7 +244,7 @@ void main() {
 
       // Convert to JSON
       final json = original.toJson();
-      
+
       // Verify JSON contains snake_case keys
       expect(json.containsKey('gestational_age_weeks'), true);
       expect(json.containsKey('systolic_bp'), true);
@@ -252,7 +252,7 @@ void main() {
 
       // Convert back from JSON
       final reconstructed = PatientData.fromJson(json);
-      
+
       // Verify round-trip worked
       expect(reconstructed.age, original.age);
       expect(reconstructed.gestationalAgeWeeks, original.gestationalAgeWeeks);

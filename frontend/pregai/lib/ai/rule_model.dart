@@ -85,7 +85,8 @@ class PatientData {
       gravidity: json['gravidity'] as int?,
       parity: json['parity'] as int?,
       priorPreeclampsia: json['prior_preeclampsia'] as bool? ?? false,
-      priorGestationalDiabetes: json['prior_gestational_diabetes'] as bool? ?? false,
+      priorGestationalDiabetes:
+          json['prior_gestational_diabetes'] as bool? ?? false,
       priorCSection: json['prior_c_section'] as bool? ?? false,
       plurality: json['plurality'] as String? ?? 'Singleton',
       systolicBp: json['systolic_bp'] as int?,
@@ -97,8 +98,10 @@ class PatientData {
       urineProtein: json['urine_protein'] as String? ?? 'Negative',
       bloodGlucose: (json['blood_glucose'] as num?)?.toDouble(),
       bloodGlucoseType: json['blood_glucose_type'] as String? ?? 'fasting',
-      decreasedFetalMovement: json['decreased_fetal_movement'] as bool? ?? false,
-      severeHeadacheBlurredVision: json['severe_headache_blurred_vision'] as bool? ?? false,
+      decreasedFetalMovement:
+          json['decreased_fetal_movement'] as bool? ?? false,
+      severeHeadacheBlurredVision:
+          json['severe_headache_blurred_vision'] as bool? ?? false,
       epigastricRuqPain: json['epigastric_ruq_pain'] as bool? ?? false,
       vaginalBleeding: json['vaginal_bleeding'] as bool? ?? false,
       fluidLeakage: json['fluid_leakage'] as bool? ?? false,
@@ -165,7 +168,8 @@ class AIRiskResult {
       riskScore: json['risk_score'] as int,
       triggeredRules: List<String>.from(json['triggered_rules'] as List? ?? []),
       explanation: List<String>.from(json['explanation'] as List? ?? []),
-      recommendations: List<String>.from(json['recommendations'] as List? ?? []),
+      recommendations:
+          List<String>.from(json['recommendations'] as List? ?? []),
       flagForDoctor: json['flag_for_doctor'] as bool? ?? false,
     );
   }

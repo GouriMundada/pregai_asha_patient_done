@@ -17,11 +17,13 @@ Future<void> confirmLogout(BuildContext context) async {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(false),
-          child: const Text('Cancel', style: TextStyle(color: AppColors.greyText)),
+          child:
+              const Text('Cancel', style: TextStyle(color: AppColors.greyText)),
         ),
         TextButton(
           onPressed: () => Navigator.of(context).pop(true),
-          child: const Text('Log Out', style: TextStyle(color: AppColors.danger)),
+          child:
+              const Text('Log Out', style: TextStyle(color: AppColors.danger)),
         ),
       ],
     ),

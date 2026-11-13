@@ -1,6 +1,10 @@
+import re
+
 from flask import Flask, jsonify
 from flask_cors import CORS
 from flask_jwt_extended import JWTManager
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 from config import Config
 from models import db
 from routes.patient_routes import bp as patient_bp
@@ -16,7 +20,12 @@ def create_app(config_object=Config):
     app.config.from_object(config_object)
 
     origins = [origin.strip() for origin in app.config["CORS_ORIGINS"].split(",") if origin.strip()]
-    CORS(app, resources={r"/api/*": {"origins": origins}})
+    origins.append(re.compile(r"^http://(?:localhost|127\.0\.0\.1):\d+$"))
+    CORS(app, resources={r"/api/*": {
+        "origins": origins,
+        "methods": ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+        "allow_headers": ["Content-Type", "Authorization"],
+    }})
     JWTManager(app)
 
     if app.config.get("DATABASE_URL"):
@@ -30,7 +39,24 @@ def create_app(config_object=Config):
 
     @app.get("/api/health")
     def health():
-        return jsonify({"status": "success", "data": {"message": "Backend is healthy", "database_configured": bool(app.config.get("DATABASE_URL")), "ai_rule_set_version": app.config.get("AI_RULE_SET_VERSION")}})
+        if not app.config.get("DATABASE_URL"):
+            return jsonify({
+                "status": "error",
+                "message": "The application database is not configured.",
+            }), 503
+        try:
+            db.session.execute(text("SELECT 1"))
+        except SQLAlchemyError as exc:
+            db.session.rollback()
+            app.logger.warning(
+                "Health check database unavailable (exception_type=%s)",
+                type(exc).__name__,
+            )
+            return jsonify({
+                "status": "error",
+                "message": "The application database is unavailable.",
+            }), 503
+        return jsonify({"status": "success", "data": {"message": "Backend and database are available", "database_configured": True, "database_available": True, "ai_rule_set_version": app.config.get("AI_RULE_SET_VERSION")}})
 
     @app.errorhandler(404)
     def not_found(_error): return jsonify({"status": "error", "message": "Resource not found"}), 404

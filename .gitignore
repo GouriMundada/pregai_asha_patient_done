@@ -1,0 +1,39 @@
+
+# IDE files
+.idea/
+.vscode/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Flutter generated files
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+build/
+
+# Gradle
+.gradle/
+.gradle-user-home/
+
+# Environment secrets
+.env
+.env.*
+!.env.example
+
+# Databases and patient data
+*.db
+*.sqlite
+*.sqlite3
+
+# Logs and temporary files
+*.log
+flutter_errors.txt
+patient_search.txt
+
+# Backup files
+*.backup
+*.before-choice-fix.backup

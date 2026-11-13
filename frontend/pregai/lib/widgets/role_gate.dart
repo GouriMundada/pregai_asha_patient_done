@@ -45,8 +45,10 @@ class _AccessRestrictedScreen extends StatelessWidget {
               children: [
                 Container(
                   padding: const EdgeInsets.all(20),
-                  decoration: const BoxDecoration(color: AppColors.lightPink, shape: BoxShape.circle),
-                  child: const Icon(Icons.lock_outline_rounded, size: 40, color: AppColors.accentRed),
+                  decoration: const BoxDecoration(
+                      color: AppColors.lightPink, shape: BoxShape.circle),
+                  child: const Icon(Icons.lock_outline_rounded,
+                      size: 40, color: AppColors.accentRed),
                 ),
                 const SizedBox(height: AppMetrics.spaceM),
                 Text(
@@ -68,7 +70,8 @@ class _AccessRestrictedScreen extends StatelessWidget {
                   icon: Icons.login_rounded,
                   onPressed: () {
                     UserSession.logout();
-                    Navigator.of(context).pushNamedAndRemoveUntil('/login', (route) => false);
+                    Navigator.of(context)
+                        .pushNamedAndRemoveUntil('/login', (route) => false);
                   },
                 ),
               ],

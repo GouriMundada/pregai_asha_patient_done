@@ -35,7 +35,7 @@ def list_items(model, **filters):
 def get_item(model, item_id):
     require_store()
     try:
-        return model.query.get(item_id)
+        return db.session.get(model, item_id)
     except SQLAlchemyError as exc:
         raise StorageUnavailable("Cloud database is unavailable.") from exc
 

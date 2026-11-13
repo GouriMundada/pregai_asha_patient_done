@@ -1,287 +1,178 @@
 import 'package:flutter/material.dart';
-import '../data/dummy_data.dart';
-import '../models/patient.dart';
+import '../localization/app_language.dart';
+import '../services/auth_api.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_button.dart';
 import '../widgets/bottom_navigation.dart';
-import '../widgets/section_header.dart';
 import 'risk_result_screen.dart';
 
 class RiskAssessmentScreen extends StatefulWidget {
-  final Patient? patient;
-
-  const RiskAssessmentScreen({super.key, this.patient});
+  final String? patientId;
+  const RiskAssessmentScreen({super.key, this.patientId});
 
   @override
   State<RiskAssessmentScreen> createState() => _RiskAssessmentScreenState();
 }
 
 class _RiskAssessmentScreenState extends State<RiskAssessmentScreen> {
-  bool _isAnalyzing = false;
-  late Patient _selectedPatient;
-  bool get _isTabRoot => widget.patient == null;
+  List<Map<String, dynamic>> _patients = [];
+  Map<String, dynamic>? _selected;
+  bool _loading = true;
+  bool _busy = false;
+  String? _error;
 
   @override
   void initState() {
     super.initState();
-    _selectedPatient = widget.patient ?? DummyData.patients.first;
+    _load();
   }
 
-  Future<void> _analyzeRisk() async {
-    setState(() => _isAnalyzing = true);
-    // Demo-only delay to simulate analysis. No real ML model is used.
-    await Future.delayed(const Duration(milliseconds: 1600));
-    if (!mounted) return;
-    setState(() => _isAnalyzing = false);
+  Future<void> _load() async {
+    try {
+      final rows = await AuthApi.getPatients();
+      Map<String, dynamic>? selected;
+      if (widget.patientId != null) {
+        final matches = rows
+            .where((row) => row['id']?.toString() == widget.patientId)
+            .toList();
+        selected = matches.isEmpty ? null : matches.first;
+        selected ??= await AuthApi.getPatient(widget.patientId!);
+      } else if (rows.isNotEmpty) {
+        selected = rows.first;
+      }
+      if (mounted) {
+        setState(() {
+          _patients = rows;
+          _selected = selected;
+          _loading = false;
+        });
+      }
+    } on AuthApiException catch (e) {
+      if (mounted) {
+        setState(() {
+          _error = AppLanguage.instance.translate(e.message);
+          _loading = false;
+        });
+      }
+    }
+  }
 
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => RiskResultScreen(patient: _selectedPatient),
-      ),
-    );
+  Future<void> _assess() async {
+    final selectedPatient = _selected;
+
+    if (selectedPatient == null || selectedPatient['id'] == null) {
+      return;
+    }
+
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+
+    try {
+      final patientId = selectedPatient['id'].toString();
+
+      final result = await AuthApi.assessRisk(patientId);
+
+      if (!mounted) return;
+
+      final patientDetails = await AuthApi.getPatient(patientId);
+
+      if (!mounted) return;
+
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => RiskResultScreen(
+            result: result,
+            patient: patientDetails,
+          ),
+        ),
+      );
+    } on AuthApiException catch (e) {
+      if (mounted) {
+        setState(() => _error = AppLanguage.instance.translate(e.message));
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _busy = false);
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final body = SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(AppMetrics.spaceL),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Review maternal health indicators',
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
-            const SizedBox(height: AppMetrics.spaceL),
-
-            if (_isTabRoot) ...[
-              const SectionHeader(title: 'Select Patient', icon: Icons.person_search_outlined),
-              _PatientPicker(
-                selected: _selectedPatient,
-                onSelected: (p) => setState(() => _selectedPatient = p),
-              ),
-              const SizedBox(height: AppMetrics.spaceL),
-            ],
-
-            const SectionHeader(title: 'Patient Information', icon: Icons.person_outline),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(AppMetrics.spaceM),
-              decoration: BoxDecoration(
-                color: AppColors.white,
-                borderRadius: BorderRadius.circular(AppMetrics.cardRadius),
-                boxShadow: [
-                  BoxShadow(
-                    color: AppColors.primary.withValues(alpha: 0.08),
-                    blurRadius: 12,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-              ),
-              child: Row(
-                children: [
-                  CircleAvatar(
-                    radius: 24,
-                    backgroundColor: AppColors.lightPink,
-                    child: Text(
-                      _selectedPatient.name[0],
-                      style: const TextStyle(color: AppColors.accentRed, fontWeight: FontWeight.w800),
-                    ),
-                  ),
-                  const SizedBox(width: AppMetrics.spaceM),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(_selectedPatient.name, style: Theme.of(context).textTheme.titleMedium),
-                        Text(
-                          'Age ${_selectedPatient.age}  •  GA ${_selectedPatient.gestationalAgeDisplay}',
-                          style: Theme.of(context).textTheme.bodyMedium,
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: AppMetrics.spaceL),
-            const SectionHeader(title: 'Health Parameters', icon: Icons.monitor_heart_outlined),
-            _ParamGrid(patient: _selectedPatient),
-
-            const SizedBox(height: AppMetrics.spaceM),
-            if (_selectedPatient.symptoms.isNotEmpty) ...[
-              Text('Symptoms', style: Theme.of(context).textTheme.titleMedium),
-              const SizedBox(height: AppMetrics.spaceS),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: _selectedPatient.symptoms
-                    .map((s) => Chip(label: Text(s), backgroundColor: AppColors.lightPink))
-                    .toList(),
-              ),
-            ] else
-              Text('No symptoms reported.', style: Theme.of(context).textTheme.bodyMedium),
-
-            const SizedBox(height: AppMetrics.spaceXL),
-            AppButton(
-              label: 'Analyze Risk',
-              icon: Icons.query_stats_rounded,
-              isLoading: _isAnalyzing,
-              onPressed: _analyzeRisk,
-            ),
-            const SizedBox(height: AppMetrics.spaceS),
-            Text(
-              'This is a frontend demonstration only. No actual analysis is performed.',
-              style: Theme.of(context).textTheme.bodyMedium,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: AppMetrics.spaceL),
-          ],
-        ),
-      ),
-    );
-
+    AppLanguageScope.maybeOf(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Risk Assessment')),
-      body: body,
-      bottomNavigationBar: _isTabRoot
+      appBar: AppBar(
+          title: Text(AppLanguage.instance.translate('Risk Assessment'))),
+      body: SafeArea(
+          child: _loading
+              ? const Center(child: CircularProgressIndicator())
+              : ListView(
+                  padding: const EdgeInsets.all(AppMetrics.spaceL),
+                  children: [
+                      Text(
+                          AppLanguage.instance.translate(
+                              'Assessment uses saved pregnancy and ANC information. Missing measurements are reported as incomplete.'),
+                          style: Theme.of(context).textTheme.bodyMedium),
+                      const SizedBox(height: AppMetrics.spaceL),
+                      if (widget.patientId == null) ...[
+                        Text(AppLanguage.instance.translate('Select Patient'),
+                            style: Theme.of(context).textTheme.titleLarge),
+                        const SizedBox(height: AppMetrics.spaceS),
+                        if (_patients.isEmpty)
+                          Text(AppLanguage.instance.translate(
+                              'No accessible patient records are available.')),
+                        RadioGroup<String>(
+                          groupValue: _selected?['id']?.toString(),
+                          onChanged: (id) {
+                            if (id == null) return;
+                            setState(() => _selected = _patients
+                                .firstWhere((p) => p['id'].toString() == id));
+                          },
+                          child: Column(
+                            children: _patients
+                                .map((patient) => RadioListTile<String>(
+                                      value: patient['id'].toString(),
+                                      title: Text(patient['name']?.toString() ??
+                                          'Patient'),
+                                      subtitle: Text(
+                                          'Age ${patient['age'] ?? 'not recorded'}'),
+                                    ))
+                                .toList(),
+                          ),
+                        ),
+                      ] else if (_selected != null)
+                        Card(
+                            child: ListTile(
+                                title: Text(_selected!['name']?.toString() ??
+                                    AppLanguage.instance.translate('Patient')),
+                                subtitle: Text(
+                                    '${AppLanguage.instance.translate('Age')} ${_selected!['age'] ?? AppLanguage.instance.translate('not recorded')}'))),
+                      if (_error != null)
+                        Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            child: Text(_error!,
+                                style:
+                                    const TextStyle(color: AppColors.danger))),
+                      const SizedBox(height: AppMetrics.spaceM),
+                      AppButton(
+                          label: AppLanguage.instance
+                              .translate("Assess Saved Information"),
+                          icon: Icons.health_and_safety_outlined,
+                          isLoading: _busy,
+                          onPressed: _selected == null ? null : _assess),
+                      const SizedBox(height: AppMetrics.spaceM),
+                      Text(
+                          AppLanguage.instance.translate(
+                              'This rule-based decision support does not replace care from a qualified health professional. Seek urgent care for danger signs.'),
+                          style: Theme.of(context).textTheme.bodySmall),
+                    ])),
+      bottomNavigationBar: widget.patientId == null
           ? AppBottomNavigation(
               currentIndex: 2,
-              onTap: (index) => handleTabTap(context, index, 2),
-            )
+              onTap: (index) => handleTabTap(context, index, 2))
           : null,
-    );
-  }
-}
-
-class _PatientPicker extends StatelessWidget {
-  final Patient selected;
-  final ValueChanged<Patient> onSelected;
-
-  const _PatientPicker({required this.selected, required this.onSelected});
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: 96,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: DummyData.patients.length,
-        separatorBuilder: (_, __) => const SizedBox(width: AppMetrics.spaceS),
-        itemBuilder: (context, index) {
-          final patient = DummyData.patients[index];
-          final isSelected = patient.id == selected.id;
-          return GestureDetector(
-            onTap: () => onSelected(patient),
-            child: Container(
-              width: 92,
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: isSelected ? AppColors.primary : AppColors.white,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: isSelected ? AppColors.primary : AppColors.lightPink,
-                  width: 1.4,
-                ),
-              ),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  CircleAvatar(
-                    radius: 18,
-                    backgroundColor: isSelected ? Colors.white.withValues(alpha: 0.25) : AppColors.lightPink,
-                    child: Text(
-                      patient.name[0],
-                      style: TextStyle(
-                        color: isSelected ? Colors.white : AppColors.accentRed,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    patient.name.split(' ').first,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: isSelected ? Colors.white : AppColors.darkText,
-                    ),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-}
-
-class _ParamGrid extends StatelessWidget {
-  final Patient patient;
-  const _ParamGrid({required this.patient});
-
-  @override
-  Widget build(BuildContext context) {
-    final params = [
-      ('Blood Pressure', patient.bloodPressureDisplay, Icons.speed_outlined),
-      ('Hemoglobin', patient.hemoglobinDisplay, Icons.water_drop_outlined),
-      (
-        'Blood Glucose',
-        '${patient.bloodGlucose} mg/dL (${patient.glucoseMeasurementType.label})',
-        Icons.bloodtype_outlined,
-      ),
-      ('Urine Protein', patient.urineProtein.label, Icons.opacity_outlined),
-      ('Fetal Heart Rate', '${patient.fetalHeartRate} bpm', Icons.child_friendly_outlined),
-      ('Weight', patient.weightDisplay, Icons.monitor_weight_outlined),
-      ('Temperature', patient.temperatureDisplay, Icons.thermostat_outlined),
-      ('Gestational Age', patient.gestationalAgeDisplay, Icons.timelapse_outlined),
-    ];
-
-    return GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        mainAxisSpacing: AppMetrics.spaceM,
-        crossAxisSpacing: AppMetrics.spaceM,
-        childAspectRatio: 1.8,
-      ),
-      itemCount: params.length,
-      itemBuilder: (context, index) {
-        final (label, value, icon) = params[index];
-        return Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: AppColors.white,
-            borderRadius: BorderRadius.circular(16),
-            boxShadow: [
-              BoxShadow(
-                color: AppColors.primary.withValues(alpha: 0.06),
-                blurRadius: 10,
-                offset: const Offset(0, 3),
-              ),
-            ],
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, color: AppColors.primary, size: 20),
-              const SizedBox(height: 6),
-              Text(label, style: Theme.of(context).textTheme.bodyMedium),
-              Text(
-                value,
-                style: Theme.of(context).textTheme.titleMedium,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
-          ),
-        );
-      },
     );
   }
 }

@@ -40,7 +40,8 @@ class ModeSelectionCard extends StatelessWidget {
             ),
             boxShadow: [
               BoxShadow(
-                color: AppColors.primary.withValues(alpha: selected ? 0.18 : 0.06),
+                color:
+                    AppColors.primary.withValues(alpha: selected ? 0.18 : 0.06),
                 blurRadius: selected ? 16 : 10,
                 offset: const Offset(0, 4),
               ),
@@ -68,17 +69,22 @@ class ModeSelectionCard extends StatelessWidget {
                     Text(
                       title,
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            color: selected ? AppColors.primary : AppColors.darkText,
+                            color: selected
+                                ? AppColors.primary
+                                : AppColors.darkText,
                           ),
                     ),
                     const SizedBox(height: 3),
-                    Text(description, style: Theme.of(context).textTheme.bodyMedium),
+                    Text(description,
+                        style: Theme.of(context).textTheme.bodyMedium),
                   ],
                 ),
               ),
               const SizedBox(width: AppMetrics.spaceS),
               Icon(
-                selected ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
+                selected
+                    ? Icons.check_circle_rounded
+                    : Icons.radio_button_unchecked_rounded,
                 color: selected ? AppColors.primary : AppColors.greyText,
                 size: 22,
               ),

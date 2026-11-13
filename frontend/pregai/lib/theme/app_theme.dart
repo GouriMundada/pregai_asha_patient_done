@@ -68,6 +68,10 @@ class AppTheme {
       ),
       scaffoldBackgroundColor: AppColors.veryLightPink,
       fontFamily: 'Roboto',
+      // Use OS-provided Devanagari fonts when Roboto lacks a glyph.
+      // Android provides Noto Sans Devanagari; Windows Chrome provides
+      // Nirmala UI. This keeps Hindi text legible without bundling fonts.
+      fontFamilyFallback: const ['Noto Sans Devanagari', 'Nirmala UI'],
     );
 
     return base.copyWith(
@@ -81,6 +85,7 @@ class AppTheme {
           color: AppColors.darkText,
           fontSize: 20,
           fontWeight: FontWeight.w700,
+          fontFamilyFallback: ['Noto Sans Devanagari', 'Nirmala UI'],
         ),
         iconTheme: IconThemeData(color: AppColors.darkText),
       ),

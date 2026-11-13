@@ -21,6 +21,7 @@ class Patient(SerializableMixin, db.Model):
     __tablename__ = "patients"
     id = db.Column(db.Text, primary_key=True)
     name = db.Column(db.Text, nullable=False)
+    email = db.Column(db.Text)
     age = db.Column(db.Integer, nullable=False)
     phone = db.Column(db.Text, nullable=False)
     address = db.Column(db.Text, nullable=False)
@@ -32,6 +33,22 @@ class Patient(SerializableMixin, db.Model):
     created_at = db.Column(db.DateTime)
     updated_at = db.Column(db.DateTime)
     sync_status = db.Column(db.Text)
+    auth_user_id = db.Column(db.Text, db.ForeignKey("auth_users.id"))
+    created_by_user_id = db.Column(db.Text, db.ForeignKey("auth_users.id"))
+    assigned_doctor_id = db.Column(db.Text, db.ForeignKey("auth_users.id"))
+
+
+class PatientDoctorAssignment(SerializableMixin, db.Model):
+    """Auditable requests and grants for doctor access to a patient."""
+    __tablename__ = "patient_doctor_assignments"
+    id = db.Column(db.Text, primary_key=True)
+    patient_id = db.Column(db.Text, db.ForeignKey("patients.id", ondelete="CASCADE"), nullable=False, index=True)
+    doctor_user_id = db.Column(db.Text, db.ForeignKey("auth_users.id"), nullable=False, index=True)
+    assigned_by_user_id = db.Column(db.Text, db.ForeignKey("auth_users.id"), nullable=False)
+    status = db.Column(db.Text, nullable=False)
+    reason = db.Column(db.Text)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False)
+    updated_at = db.Column(db.DateTime(timezone=True), nullable=False)
 
 
 class PregnancyRecord(SerializableMixin, db.Model):
@@ -76,6 +93,7 @@ class AncVisit(SerializableMixin, db.Model):
     epigastric_ruq_pain = db.Column(db.Integer)
     vaginal_bleeding = db.Column(db.Integer)
     fluid_leakage = db.Column(db.Integer)
+    notes = db.Column(db.Text)
     created_at = db.Column(db.DateTime)
     updated_at = db.Column(db.DateTime)
     sync_status = db.Column(db.Text)
@@ -96,3 +114,42 @@ class RiskAssessment(SerializableMixin, db.Model):
     created_at = db.Column(db.DateTime)
     updated_at = db.Column(db.DateTime)
     sync_status = db.Column(db.Text)
+
+
+class AuthUser(db.Model):
+    """Server-owned identity for patient and care-team accounts."""
+    __tablename__ = "auth_users"
+    id = db.Column(db.Text, primary_key=True)
+    full_name = db.Column(db.Text, nullable=False)
+    email = db.Column(db.Text, nullable=False, unique=True, index=True)
+    password_hash = db.Column(db.Text, nullable=False)
+    role = db.Column(db.Text, nullable=False, default="patient")
+    email_verified = db.Column(db.Boolean, nullable=False, default=False)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False)
+
+
+class EmailOtp(db.Model):
+    __tablename__ = "email_otps"
+    email = db.Column(db.Text, primary_key=True)
+    code_hash = db.Column(db.Text, nullable=False)
+    role = db.Column(db.Text, nullable=True)
+    expires_at = db.Column(db.DateTime(timezone=True), nullable=False)
+    requested_at = db.Column(db.DateTime(timezone=True), nullable=True)
+    attempts = db.Column(db.Integer, nullable=False, default=0)
+
+
+class PasswordResetToken(db.Model):
+    __tablename__ = "password_reset_tokens"
+    id = db.Column(db.Text, primary_key=True)
+    user_id = db.Column(db.Text, db.ForeignKey("auth_users.id", ondelete="CASCADE"), nullable=False, index=True)
+    token_hash = db.Column(db.Text, nullable=False, unique=True)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False)
+    expires_at = db.Column(db.DateTime(timezone=True), nullable=False)
+    consumed_at = db.Column(db.DateTime(timezone=True))
+
+
+class PasswordResetRateLimit(db.Model):
+    __tablename__ = "password_reset_rate_limits"
+    key_hash = db.Column(db.Text, primary_key=True)
+    window_started_at = db.Column(db.DateTime(timezone=True), nullable=False)
+    request_count = db.Column(db.Integer, nullable=False, default=0)

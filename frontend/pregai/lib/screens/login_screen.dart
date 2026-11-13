@@ -1,21 +1,16 @@
 import 'package:flutter/material.dart';
+import '../localization/app_language.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_button.dart';
 import 'role_selection_screen.dart';
-import 'sign_in_form_screen.dart';
 
-/// Shown right after the splash screen. This is a static/mock login
-/// screen — there is no auth backend yet — with two entry points:
-///   - "Sign In" opens a UI-only sign-in form (sign_in_form_screen.dart)
-///     for someone setting up their details for the first time.
-///   - "Login" goes straight to role selection (ASHA Worker / Doctor /
-///     Patient) for someone who already has one of the demo accounts.
-/// Both eventually lead into the same role selection + role login flow.
+/// Welcome screen offering account creation and login for an existing account.
 class LoginScreen extends StatelessWidget {
   const LoginScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
+    AppLanguageScope.maybeOf(context);
     return Scaffold(
       body: Container(
         decoration: const BoxDecoration(
@@ -46,39 +41,45 @@ class LoginScreen extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: AppMetrics.spaceL),
-                  const Text(
-                    'Welcome to PregAI Rural',
+                  Text(
+                    AppLanguage.instance.translate('Welcome to PregAI Rural'),
                     textAlign: TextAlign.center,
-                    style: TextStyle(
+                    style: const TextStyle(
                       fontSize: 26,
                       fontWeight: FontWeight.w800,
                       color: AppColors.darkText,
                     ),
                   ),
                   const SizedBox(height: 8),
-                  const Text(
-                    'Maternal Care Assistant for ASHA / Health Workers',
+                  Text(
+                    AppLanguage.instance.translate(
+                        'Maternal Care Assistant for ASHA / Health Workers'),
                     textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 15, color: AppColors.greyText),
+                    style: const TextStyle(
+                        fontSize: 15, color: AppColors.greyText),
                   ),
                   const SizedBox(height: AppMetrics.spaceXL),
                   AppButton(
-                    label: 'Sign In',
-                    icon: Icons.login_rounded,
+                    label: AppLanguage.instance.translate("Sign Up"),
+                    icon: Icons.person_add_alt_1_rounded,
                     onPressed: () {
                       Navigator.of(context).push(
-                        MaterialPageRoute(builder: (_) => const SignInFormScreen()),
+                        MaterialPageRoute(
+                          builder: (_) =>
+                              const RoleSelectionScreen(forSignUp: true),
+                        ),
                       );
                     },
                   ),
                   const SizedBox(height: AppMetrics.spaceM),
                   AppButton(
-                    label: 'Login',
+                    label: AppLanguage.instance.translate("Login"),
                     icon: Icons.arrow_forward_rounded,
                     type: AppButtonType.secondary,
                     onPressed: () {
                       Navigator.of(context).push(
-                        MaterialPageRoute(builder: (_) => const RoleSelectionScreen()),
+                        MaterialPageRoute(
+                            builder: (_) => const RoleSelectionScreen()),
                       );
                     },
                   ),

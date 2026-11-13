@@ -50,7 +50,8 @@ class ActionCard extends StatelessWidget {
                   color: AppColors.lightPink,
                   borderRadius: BorderRadius.circular(14),
                 ),
-                child: Icon(icon, color: iconColor ?? AppColors.primary, size: 26),
+                child:
+                    Icon(icon, color: iconColor ?? AppColors.primary, size: 26),
               ),
               const SizedBox(height: AppMetrics.spaceM),
               Text(

@@ -75,7 +75,8 @@ class NutritionProfile {
       budget: budget ?? this.budget,
       dietaryPattern: dietaryPattern ?? this.dietaryPattern,
       foodPreferences: foodPreferences ?? this.foodPreferences,
-      locallyAvailableFoods: locallyAvailableFoods ?? this.locallyAvailableFoods,
+      locallyAvailableFoods:
+          locallyAvailableFoods ?? this.locallyAvailableFoods,
       updatedAt: updatedAt ?? this.updatedAt,
     );
   }

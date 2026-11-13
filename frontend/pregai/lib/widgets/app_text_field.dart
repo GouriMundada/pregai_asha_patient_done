@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../theme/app_theme.dart';
 
-/// Reusable labeled text field used across all forms (registration,
-/// ANC entry, etc). Supports basic validation, read-only mode (for
-/// date pickers), multiline notes, and a leading icon.
+/// Reusable labeled text field used across all forms.
+/// Supports validation, read-only mode, multiline notes,
+/// input formatting, and a leading icon.
 class AppTextField extends StatelessWidget {
   final String label;
   final String? hint;
@@ -12,9 +13,11 @@ class AppTextField extends StatelessWidget {
   final TextInputType keyboardType;
   final bool isRequired;
   final bool readOnly;
+  final bool obscureText;
   final int maxLines;
   final VoidCallback? onTap;
   final String? Function(String?)? validator;
+  final List<TextInputFormatter>? inputFormatters;
 
   const AppTextField({
     super.key,
@@ -25,9 +28,11 @@ class AppTextField extends StatelessWidget {
     this.keyboardType = TextInputType.text,
     this.isRequired = false,
     this.readOnly = false,
+    this.obscureText = false,
     this.maxLines = 1,
     this.onTap,
     this.validator,
+    this.inputFormatters,
   });
 
   @override
@@ -38,9 +43,14 @@ class AppTextField extends StatelessWidget {
         controller: controller,
         keyboardType: keyboardType,
         readOnly: readOnly,
+        obscureText: obscureText,
         maxLines: maxLines,
         onTap: onTap,
-        style: const TextStyle(color: AppColors.darkText, fontSize: 16),
+        inputFormatters: inputFormatters,
+        style: const TextStyle(
+          color: AppColors.darkText,
+          fontSize: 16,
+        ),
         validator: validator ??
             (isRequired
                 ? (value) {
@@ -53,7 +63,8 @@ class AppTextField extends StatelessWidget {
         decoration: InputDecoration(
           labelText: isRequired ? '$label *' : label,
           hintText: hint,
-          prefixIcon: icon != null ? Icon(icon, color: AppColors.primary) : null,
+          prefixIcon:
+              icon != null ? Icon(icon, color: AppColors.primary) : null,
           alignLabelWithHint: maxLines > 1,
         ),
       ),
@@ -87,22 +98,27 @@ class AppDropdownField<T> extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: AppMetrics.spaceM),
       child: DropdownButtonFormField<T>(
-        value: value,
-        icon: const Icon(Icons.keyboard_arrow_down_rounded, color: AppColors.primary),
+        initialValue: value,
+        icon: const Icon(
+          Icons.keyboard_arrow_down_rounded,
+          color: AppColors.primary,
+        ),
         decoration: InputDecoration(
           labelText: isRequired ? '$label *' : label,
-          prefixIcon: icon != null ? Icon(icon, color: AppColors.primary) : null,
+          prefixIcon:
+              icon != null ? Icon(icon, color: AppColors.primary) : null,
         ),
         items: items
-            .map((item) => DropdownMenuItem<T>(
-                  value: item,
-                  child: Text(itemLabel(item)),
-                ))
+            .map(
+              (item) => DropdownMenuItem<T>(
+                value: item,
+                child: Text(itemLabel(item)),
+              ),
+            )
             .toList(),
         onChanged: onChanged,
-        validator: isRequired
-            ? (v) => v == null ? '$label is required' : null
-            : null,
+        validator:
+            isRequired ? (v) => v == null ? '$label is required' : null : null,
       ),
     );
   }
