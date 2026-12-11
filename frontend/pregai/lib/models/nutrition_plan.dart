@@ -1,9 +1,7 @@
 import 'nutrition_profile.dart';
 
-/// One personalized suggestion within a [NutritionPlan]. Every field
-/// here — including [explanation] — must be populated by the
-/// validated nutrition rule engine; nothing in this app invents the
-/// content of a recommendation. See NutritionRuleEngine.
+/// One educational meal suggestion. Current suggestions are not
+/// clinically validated medical nutrition recommendations.
 class NutritionRecommendation {
   /// Which part of the day this applies to (e.g. "Breakfast",
   /// "Mid-Morning", "Lunch", "Evening Snack", "Dinner") — the rule
@@ -29,11 +27,8 @@ class NutritionRecommendation {
   });
 }
 
-/// A patient's personalized nutrition plan, as produced by
-/// NutritionRuleEngine.generatePlan. Always tied to one [patientId]
-/// and the inputs (budget, dietary pattern, gestational age) it was
-/// generated for, so the UI can show why the plan looks the way it
-/// does without re-deriving anything itself.
+/// A patient's educational meal-suggestion plan, as produced by
+/// NutritionRuleEngine.generatePlan. It is not a clinical care plan.
 class NutritionPlan {
   final String patientId;
   final int generatedForGestationalAge;

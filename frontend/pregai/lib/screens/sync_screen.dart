@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'dart:async';
 import '../localization/app_language.dart';
 import '../data/patient_repository.dart';
 import '../services/sync_service.dart';
@@ -8,54 +9,109 @@ import '../theme/app_theme.dart';
 import '../widgets/app_button.dart';
 
 class SyncScreen extends StatefulWidget {
-  const SyncScreen({super.key});
+  final PatientRepository? repository;
+  final Stream<List<ConnectivityResult>>? connectivityChanges;
+  final Future<bool> Function()? backendCheck;
+
+  const SyncScreen({
+    super.key,
+    this.repository,
+    this.connectivityChanges,
+    this.backendCheck,
+  });
 
   @override
   State<SyncScreen> createState() => _SyncScreenState();
 }
 
-class _SyncScreenState extends State<SyncScreen> {
+class _SyncScreenState extends State<SyncScreen> with WidgetsBindingObserver {
   bool _isSyncing = false;
   bool _isOnline = false;
-  bool _internetAvailable = false;
   int _pendingRecords = 0;
-  String _lastSync = 'Never confirmed';
+  String _lastSync = 'Never synced';
+  StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
+  int _statusRequest = 0;
+
+  PatientRepository get _repository => widget.repository ?? PatientRepository();
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _connectivitySubscription =
+        (widget.connectivityChanges ?? Connectivity().onConnectivityChanged)
+            .listen((_) => _refreshStatus());
     _refreshStatus();
   }
 
+  @override
+  void dispose() {
+    _connectivitySubscription?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_refreshStatus());
+    }
+  }
+
+  String _formatLastSync(String? value) {
+    if (value == null) return AppLanguage.instance.translate('Never synced');
+    final parsed = DateTime.tryParse(value);
+    if (parsed == null) return value;
+    final local = parsed.toLocal();
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    final hour = local.hour % 12 == 0 ? 12 : local.hour % 12;
+    final minute = local.minute.toString().padLeft(2, '0');
+    final period = local.hour < 12 ? 'AM' : 'PM';
+    return '${local.day} ${months[local.month - 1]} ${local.year}, '
+        '$hour:$minute $period';
+  }
+
   Future<void> _refreshStatus() async {
-    final repository = PatientRepository();
-    final pending = await repository.pendingSyncCount(
+    final requestId = ++_statusRequest;
+    final pending = await _repository.pendingSyncCount(
         ownerUserId: UserSession.currentUserId);
-    final last = await repository.lastSuccessfulSync(
+    final last = await _repository.lastSuccessfulSync(
         ownerUserId: UserSession.currentUserId);
-    final online = await SyncService.checkServer();
-    final connectivity = await Connectivity().checkConnectivity();
-    if (!mounted) return;
+    var backendAvailable = false;
+    try {
+      // The configured health endpoint is the source of truth. Network
+      // interface and third-party ping checks can be blocked by browser CORS.
+      backendAvailable =
+          await (widget.backendCheck ?? SyncService.checkServer)();
+    } catch (error) {
+      debugPrint('[sync-status] backend health check failed: $error');
+    }
+    if (!mounted || requestId != _statusRequest) return;
     setState(() {
       _pendingRecords = pending;
-      _isOnline = online;
-      _internetAvailable =
-          connectivity.any((result) => result != ConnectivityResult.none);
-      _lastSync = last == null
-          ? 'Never confirmed'
-          : (DateTime.tryParse(last)?.toLocal().toString() ?? last);
+      _isOnline = backendAvailable;
+      _lastSync = _formatLastSync(last);
     });
   }
 
   Future<void> _syncNow() async {
     setState(() => _isSyncing = true);
     try {
-      await PatientRepository()
-          .retryFailedSyncJobs(ownerUserId: UserSession.currentUserId);
-      final summary = await SyncService.syncPending();
-      final online = await SyncService.checkServer();
+      final summary = await SyncService.syncPending(retryFailed: true);
       if (!mounted) return;
-      setState(() => _isOnline = online);
       final message = summary.message ??
           (summary.synchronized > 0
               ? 'Synced ${summary.synchronized} record(s) with the server.'
@@ -128,28 +184,28 @@ class _SyncScreenState extends State<SyncScreen> {
                       size: 32,
                     ),
                     const SizedBox(width: AppMetrics.spaceM),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(AppLanguage.instance.translate('Current Status'),
-                            style: Theme.of(context).textTheme.bodyMedium),
-                        Text(
-                          AppLanguage.instance.translate(!_internetAvailable
-                              ? 'Offline'
-                              : _isOnline
-                                  ? 'Online'
-                                  : 'Backend unavailable'),
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w800,
-                            color: _isOnline
-                                ? AppColors.success
-                                : AppColors.greyText,
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(AppLanguage.instance.translate('Current Status'),
+                              style: Theme.of(context).textTheme.bodyMedium,
+                              softWrap: true),
+                          Text(
+                            AppLanguage.instance
+                                .translate(_isOnline ? 'Online' : 'Offline'),
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                              color: _isOnline
+                                  ? AppColors.success
+                                  : AppColors.greyText,
+                            ),
+                            softWrap: true,
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                    const Spacer(),
                     IconButton(
                       tooltip: AppLanguage.instance
                           .translate("Check server connection"),
@@ -186,14 +242,17 @@ class _SyncScreenState extends State<SyncScreen> {
                           color: AppColors.primary),
                     ),
                     const SizedBox(width: AppMetrics.spaceM),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(AppLanguage.instance.translate('Last Sync'),
-                            style: Theme.of(context).textTheme.bodyMedium),
-                        Text(_lastSync,
-                            style: Theme.of(context).textTheme.titleMedium),
-                      ],
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(AppLanguage.instance.translate('Last Sync'),
+                              style: Theme.of(context).textTheme.bodyMedium),
+                          Text(_lastSync,
+                              style: Theme.of(context).textTheme.titleMedium,
+                              softWrap: true),
+                        ],
+                      ),
                     ),
                   ],
                 ),

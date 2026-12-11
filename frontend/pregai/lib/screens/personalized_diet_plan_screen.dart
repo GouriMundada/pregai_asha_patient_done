@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import '../localization/app_language.dart';
 import '../data/nutrition_store.dart';
@@ -10,19 +12,9 @@ import '../widgets/app_button.dart';
 import '../widgets/section_header.dart';
 import 'nutrition_preferences_screen.dart';
 
-/// Shows [patient]'s personalized nutrition guidance.
-///
-/// This screen never invents content. It reads:
-///   1. [patient] — existing Patient/Pregnancy/ANC data, reused as-is.
-///   2. The patient's [NutritionProfile] from [NutritionStore], if
-///      they've set one up.
-///   3. Whatever [NutritionPersonalizationService] (backed today by
-///      [UnconnectedNutritionRuleEngine]) returns for those inputs.
-///
-/// Until the team's validated nutrition rules are connected, step 3
-/// always returns null, so this screen shows the honest "not
-/// available yet" empty state below the patient's saved preferences
-/// — never a fabricated meal plan.
+/// Shows educational meal suggestions for [patient]. These are not
+/// clinically validated medical nutrition recommendations and are not
+/// personalized by trimester or health condition.
 class PersonalizedDietPlanScreen extends StatefulWidget {
   final Patient patient;
   const PersonalizedDietPlanScreen({super.key, required this.patient});
@@ -37,6 +29,7 @@ class _PersonalizedDietPlanScreenState
   NutritionProfile? _profile;
   bool _loading = true;
   String? _loadError;
+  Timer? _syncStatusTimer;
 
   static const _service = NutritionPersonalizationService();
 
@@ -49,7 +42,10 @@ class _PersonalizedDietPlanScreenState
   Future<void> _loadProfile() async {
     try {
       final profile = await NutritionStore.profileFor(widget.patient.id);
-      if (mounted) setState(() => _profile = profile);
+      if (mounted) {
+        setState(() => _profile = profile);
+        _watchPendingSync(profile);
+      }
     } on Exception {
       if (mounted) {
         setState(() => _loadError = AppLanguage.instance.translate(
@@ -58,6 +54,23 @@ class _PersonalizedDietPlanScreenState
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  void _watchPendingSync(NutritionProfile? profile) {
+    _syncStatusTimer?.cancel();
+    if (profile == null || profile.syncStatus == 'synced') return;
+    _syncStatusTimer = Timer.periodic(const Duration(seconds: 3), (_) async {
+      final refreshed = await NutritionStore.refreshSyncStatus(widget.patient.id);
+      if (!mounted || refreshed == null) return;
+      setState(() => _profile = refreshed);
+      if (refreshed.syncStatus == 'synced') _syncStatusTimer?.cancel();
+    });
+  }
+
+  @override
+  void dispose() {
+    _syncStatusTimer?.cancel();
+    super.dispose();
   }
 
   @override
@@ -97,12 +110,18 @@ class _PersonalizedDietPlanScreenState
                     Expanded(
                       child: Text(
                         AppLanguage.instance.translate(
-                            'This is personalized guidance based on your own information — not a generic diet chart.'),
+                            'Educational meal suggestions use selected food preferences. They are not clinically validated medical nutrition recommendations and are not personalized by trimester or health condition.'),
                         style: Theme.of(context).textTheme.bodyMedium,
                       ),
                     ),
                   ],
                 ),
+              ),
+              const SizedBox(height: AppMetrics.spaceS),
+              Text(
+                AppLanguage.instance.translate(
+                    'These are general pregnancy nutrition suggestions, not a prescription. Check every suggestion against your allergies and restrictions. Ask a qualified healthcare professional about high-risk dietary or medical needs.'),
+                style: Theme.of(context).textTheme.bodySmall,
               ),
               const SizedBox(height: AppMetrics.spaceL),
               if (_loading)
@@ -264,9 +283,28 @@ class _PreferencesSummaryCard extends StatelessWidget {
               ),
             ],
           ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: Chip(
+              avatar: Icon(
+                  profile.syncStatus == 'synced'
+                      ? Icons.cloud_done_outlined
+                      : Icons.cloud_upload_outlined,
+                  size: 17),
+              label: Text(AppLanguage.instance.translate(
+                  profile.syncStatus == 'synced' ? 'Synced' : 'Pending Sync')),
+            ),
+          ),
           const Divider(height: 20),
           _row(context, 'Budget', profile.budget.label),
           _row(context, 'Dietary Pattern', profile.dietaryPattern.label),
+          _row(context, 'Preferred Language', profile.preferredLanguage),
+          if (profile.allergies.isNotEmpty)
+            _row(context, 'Allergies', profile.allergies),
+          if (profile.restrictions.isNotEmpty)
+            _row(context, 'Food Restrictions', profile.restrictions),
+          if (profile.foodsToAvoid.isNotEmpty)
+            _row(context, 'Foods to Avoid', profile.foodsToAvoid),
           _row(
             context,
             'Food Preferences',
@@ -305,9 +343,9 @@ class _PreferencesSummaryCard extends StatelessWidget {
   }
 }
 
-/// The honest state shown while no validated nutrition rule engine is
-/// connected. This is intentionally NOT a generic diet chart and NOT
-/// a fabricated plan — see UnconnectedNutritionRuleEngine.
+/// Shown when the educational engine cannot generate suggestions,
+/// such as when pregnancy timing is missing or the profile belongs to
+/// a different patient.
 class _EmptyPlanState extends StatelessWidget {
   const _EmptyPlanState();
 
@@ -330,12 +368,13 @@ class _EmptyPlanState extends StatelessWidget {
           const SizedBox(height: AppMetrics.spaceM),
           Text(
             AppLanguage.instance.translate(
-                'Personalized nutrition guidance is not available yet.'),
+                'Meal suggestions are not available for this record yet.'),
             style: Theme.of(context).textTheme.titleMedium,
           ),
           const SizedBox(height: 6),
           Text(
-            '${AppLanguage.instance.translate('Your plan will appear here once the validated nutrition rules are configured.')} ${AppLanguage.instance.translate('Your preferences above are already saved and will be used as soon as they are.')}',
+            AppLanguage.instance.translate(
+                'Check that pregnancy timing is recorded and that these preferences belong to this patient. Your saved preferences are unchanged.'),
             style: Theme.of(context).textTheme.bodyMedium,
           ),
         ],

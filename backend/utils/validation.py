@@ -41,6 +41,21 @@ def _nonnegative_int(value):
     return isinstance(value, int) and not isinstance(value, bool) and value >= 0
 
 
+def normalize_optional_patient_email(data):
+    """Normalize only representations that mean an optional email is absent."""
+    if "email" not in data:
+        return
+    value = data["email"]
+    if value is None:
+        return
+    if isinstance(value, str):
+        normalized = value.strip()
+        if not normalized or normalized.casefold() in {"none", "null"}:
+            data["email"] = None
+        else:
+            data["email"] = normalized.lower()
+
+
 def validate_patient(data, partial=False):
     errors = []
     required = ("name", "age", "phone", "address", "preferred_language")

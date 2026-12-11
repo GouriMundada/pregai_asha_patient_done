@@ -108,6 +108,10 @@ class AppLanguage extends ChangeNotifier {
         'प्रसवपूर्व जाँच दर्ज करने से पहले गर्भावस्था की जानकारी जोड़ें या चुनें।',
     'View or edit patient details': 'मरीज़ का विवरण देखें या संपादित करें',
     'Latest ANC Visit': 'नवीनतम प्रसवपूर्व जाँच',
+    'My Health Records': 'मेरे स्वास्थ्य रिकॉर्ड',
+    'No health records have been saved yet.':
+        'अभी तक कोई स्वास्थ्य रिकॉर्ड सहेजा नहीं गया है।',
+    'ANC Visit': 'प्रसवपूर्व जाँच',
     'No pregnancy record is available.':
         'गर्भावस्था का कोई रिकॉर्ड उपलब्ध नहीं है।',
     'No ANC visit has been recorded.':
@@ -128,6 +132,8 @@ class AppLanguage extends ChangeNotifier {
         'जोखिम आकलन के लिए गर्भावस्था की जानकारी आवश्यक है।',
     'An ANC visit with measured values is required for risk assessment.':
         'जोखिम आकलन के लिए मापों सहित प्रसवपूर्व जाँच आवश्यक है।',
+    'An ANC visit for this pregnancy is saved on this device but is still pending sync. Reconnect or retry synchronization before running Risk Assessment.':
+        'इस गर्भावस्था का प्रसवपूर्व दौरा इस उपकरण पर सहेजा गया है, लेकिन सिंक लंबित है। जोखिम आकलन से पहले कनेक्शन फिर से जोड़ें या सिंक दोबारा आज़माएँ।',
     'View Latest Result': 'नवीनतम परिणाम देखें',
     'Assessment History': 'आकलन का इतिहास',
     'Run Risk Assessment': 'जोखिम आकलन करें',
@@ -253,9 +259,11 @@ class AppLanguage extends ChangeNotifier {
     'Reports': 'रिपोर्ट',
     'View health summaries': 'स्वास्थ्य सारांश देखें',
     'Online': 'ऑनलाइन',
+    'Online / Connected': 'ऑनलाइन / कनेक्टेड',
     'Offline': 'ऑफ़लाइन',
     'Last Sync': 'अंतिम सिंक',
     'Never confirmed': 'अभी तक पुष्टि नहीं हुई',
+    'Never synced': 'कभी सिंक नहीं हुआ',
     'Sync Now': 'अभी सिंक करें',
     'Full Name': 'पूरा नाम',
     'Role': 'भूमिका',
@@ -378,7 +386,6 @@ class AppLanguage extends ChangeNotifier {
     'Patient Email (for account linking)':
         'मरीज़ का ईमेल (खाते से जोड़ने के लिए)',
     'Assigned Doctor Email (optional)': 'नियुक्त डॉक्टर का ईमेल (वैकल्पिक)',
-    'Preferred Language': 'पसंदीदा भाषा',
     'Emergency Contact': 'आपातकालीन संपर्क',
     'Emergency Contact Name': 'आपातकालीन संपर्क का नाम',
     'Emergency Contact Number': 'आपातकालीन संपर्क नंबर',
@@ -423,6 +430,20 @@ class AppLanguage extends ChangeNotifier {
         'पर्याप्त आराम करें और ज़रूरत हो तो दिन में थोड़ी देर सोएँ। गर्भावस्था के आखिरी चरण में आम तौर पर करवट लेकर, विशेषकर बाईं ओर, सोने की सलाह दी जाती है।',
     'Tap to read more': 'अधिक जानकारी के लिए चुनें',
     'Food Budget': 'भोजन का बजट',
+    'My Personalized Diet Plan': 'मेरी व्यक्तिगत आहार योजना',
+    'View pregnancy nutrition guidance and edit your food preferences.':
+        'गर्भावस्था पोषण सुझाव देखें और खाने की पसंद बदलें।',
+    'Preferred Language': 'पसंदीदा भाषा',
+    'Allergies and Food Restrictions': 'एलर्जी और खाने की पाबंदियां',
+    'Allergies (comma separated)': 'एलर्जी (कॉमा से अलग करें)',
+    'Food restrictions (comma separated)':
+        'खाने की पाबंदियां (कॉमा से अलग करें)',
+    'Foods to avoid (comma separated)':
+        'जिन खाद्य पदार्थों से बचना है (कॉमा से अलग करें)',
+    'Pending Sync': 'सिंक लंबित',
+    'Synced': 'सिंक हो गया',
+    'These are general pregnancy nutrition suggestions, not a prescription. Check every suggestion against your allergies and restrictions. Ask a qualified healthcare professional about high-risk dietary or medical needs.':
+        'ये सामान्य गर्भावस्था पोषण सुझाव हैं, नुस्खा नहीं। हर सुझाव को एलर्जी और पाबंदियों के अनुसार जांचें। उच्च जोखिम आहार या स्वास्थ्य आवश्यकताओं के लिए योग्य स्वास्थ्यकर्मी से पूछें।',
     'Dietary Pattern': 'आहार का प्रकार',
     'Food Preferences': 'भोजन की पसंद',
     'Select foods you like or prefer': 'अपनी पसंद के खाद्य पदार्थ चुनें',
@@ -432,6 +453,7 @@ class AppLanguage extends ChangeNotifier {
     'Save Preferences': 'पसंद सहेजें',
     'Set Up Nutrition Preferences': 'पोषण संबंधी पसंद तय करें',
     'Meal Suggestions': 'भोजन के सुझाव',
+    'Mid-Morning Snack': 'सुबह का नाश्ता',
     'Locally Available Options': 'स्थानीय रूप से उपलब्ध विकल्प',
     'Key Indicators': 'मुख्य संकेतक',
     'AI Findings': 'एआई निष्कर्ष',
@@ -485,8 +507,6 @@ class AppLanguage extends ChangeNotifier {
         'व्यक्तिगत सुझाव पाने के लिए भोजन का बजट, आहार का प्रकार और पसंद दर्ज करें।',
     'Your Nutrition Preferences': 'आपकी पोषण संबंधी पसंद',
     'Edit': 'संपादित करें',
-    'Your plan will appear here once the validated nutrition rules are configured.':
-        'सत्यापित पोषण नियम उपलब्ध होने पर आपकी योजना यहाँ दिखाई देगी।',
     'Why this was suggested': 'यह सुझाव क्यों दिया गया',
     'Reports & Summary': 'रिपोर्ट और सारांश',
     'Server unavailable. Showing records saved on this device.':
@@ -505,18 +525,12 @@ class AppLanguage extends ChangeNotifier {
         'PregAI मातृ स्वास्थ्य सहायक है, जो स्वास्थ्य कर्मियों को मरीज़ पंजीकरण, प्रसवपूर्व जाँच और जोखिम पहचान में सहायता देता है।',
     'Could not load nutrition preferences from this device.':
         'इस डिवाइस से पोषण संबंधी पसंद लोड नहीं हो सकी।',
-    'Personalized nutrition guidance is not available yet.':
-        'व्यक्तिगत पोषण मार्गदर्शन अभी उपलब्ध नहीं है।',
     'Set your food budget, dietary pattern, and preferences to receive personalized guidance.':
         'व्यक्तिगत मार्गदर्शन पाने के लिए भोजन का बजट, आहार का प्रकार और पसंद तय करें।',
     'Your preferences above are already saved and will be used as soon as they are.':
         'ऊपर दी गई आपकी पसंद सहेजी गई है और उपलब्ध होते ही इसका उपयोग किया जाएगा।',
-    'This is personalized guidance based on your own information — not a generic diet chart.':
-        'यह आपके विवरण पर आधारित व्यक्तिगत मार्गदर्शन है।',
     'Add a food budget, dietary pattern, and food preferences so guidance can be ':
         'व्यक्तिगत मार्गदर्शन के लिए भोजन का बजट, आहार का प्रकार और पसंद दर्ज करें।',
-    'Your plan will appear here once the validated nutrition rules are configured. ':
-        'सत्यापित पोषण नियम उपलब्ध होने पर आपकी योजना यहाँ दिखाई देगी।',
     'Select User Mode': 'उपयोगकर्ता का प्रकार चुनें',
     'Sign Up': 'पंजीकरण करें',
     'There are no pending records.': 'कोई रिकॉर्ड सिंक के लिए लंबित नहीं है।',

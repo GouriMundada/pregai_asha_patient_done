@@ -14,11 +14,10 @@ import 'personalized_diet_plan_screen.dart';
 /// the inputs that make nutrition guidance personal: food budget,
 /// dietary pattern, food preferences, and local food availability.
 ///
-/// These are saved to [NutritionStore] under [patient]'s own ID —
-/// never shared with or shown for any other patient — and are the
-/// only new data this feature asks for. Everything else the
-/// (eventual) rule engine needs — pregnancy stage, ANC vitals,
-/// warning signs — already lives on [patient] and is reused as-is.
+/// The selected inputs are saved to [NutritionStore] under [patient]'s own ID
+/// and used by the current educational suggestion engine. The engine only
+/// checks that gestational age is present; it does not personalize by trimester,
+/// ANC values, or health condition.
 class NutritionPreferencesScreen extends StatefulWidget {
   final Patient patient;
   const NutritionPreferencesScreen({super.key, required this.patient});
@@ -34,6 +33,15 @@ class _NutritionPreferencesScreenState
   DietaryPattern? _dietaryPattern;
   final Set<String> _foodPreferences = {};
   final Set<String> _locallyAvailableFoods = {};
+  final _allergies = TextEditingController();
+  final _restrictions = TextEditingController();
+  final _foodsToAvoid = TextEditingController();
+  String _preferredLanguage = 'English';
+  static const _languages = [
+    'English',
+    'Hindi',
+    'Marathi',
+  ];
 
   String? _errorText;
   bool _isSaving = false;
@@ -54,6 +62,12 @@ class _NutritionPreferencesScreenState
           _dietaryPattern = existing.dietaryPattern;
           _foodPreferences.addAll(existing.foodPreferences);
           _locallyAvailableFoods.addAll(existing.locallyAvailableFoods);
+          _allergies.text = existing.allergies;
+          _restrictions.text = existing.restrictions;
+          _foodsToAvoid.text = existing.foodsToAvoid;
+          _preferredLanguage = _languages.contains(existing.preferredLanguage)
+              ? existing.preferredLanguage
+              : 'English';
         });
       }
     } on Exception {
@@ -87,6 +101,10 @@ class _NutritionPreferencesScreenState
         dietaryPattern: _dietaryPattern!,
         foodPreferences: _foodPreferences.toList(),
         locallyAvailableFoods: _locallyAvailableFoods.toList(),
+        allergies: _allergies.text.trim(),
+        restrictions: _restrictions.text.trim(),
+        foodsToAvoid: _foodsToAvoid.text.trim(),
+        preferredLanguage: _preferredLanguage,
         updatedAt: DateTime.now(),
       ));
     } catch (_) {
@@ -110,6 +128,14 @@ class _NutritionPreferencesScreenState
       MaterialPageRoute(
           builder: (_) => PersonalizedDietPlanScreen(patient: widget.patient)),
     );
+  }
+
+  @override
+  void dispose() {
+    _allergies.dispose();
+    _restrictions.dispose();
+    _foodsToAvoid.dispose();
+    super.dispose();
   }
 
   @override
@@ -158,6 +184,45 @@ class _NutritionPreferencesScreenState
                           onSelected: (_) => setState(() => _budget = budget),
                         );
                       }).toList(),
+                    ),
+                    const SizedBox(height: AppMetrics.spaceL),
+                    SectionHeader(
+                        title: AppLanguage.instance
+                            .translate('Preferred Language'),
+                        icon: Icons.language_rounded),
+                    DropdownButtonFormField<String>(
+                      initialValue: _languages.contains(_preferredLanguage)
+                          ? _preferredLanguage
+                          : 'English',
+                      items: _languages
+                          .map((value) => DropdownMenuItem(
+                              value: value, child: Text(value)))
+                          .toList(),
+                      onChanged: (value) => setState(
+                          () => _preferredLanguage = value ?? 'English'),
+                    ),
+                    const SizedBox(height: AppMetrics.spaceL),
+                    SectionHeader(
+                        title: AppLanguage.instance
+                            .translate('Allergies and Food Restrictions'),
+                        icon: Icons.warning_amber_rounded),
+                    TextField(
+                      controller: _allergies,
+                      decoration: InputDecoration(
+                          labelText: AppLanguage.instance
+                              .translate('Allergies (comma separated)')),
+                    ),
+                    TextField(
+                      controller: _restrictions,
+                      decoration: InputDecoration(
+                          labelText: AppLanguage.instance.translate(
+                              'Food restrictions (comma separated)')),
+                    ),
+                    TextField(
+                      controller: _foodsToAvoid,
+                      decoration: InputDecoration(
+                          labelText: AppLanguage.instance
+                              .translate('Foods to avoid (comma separated)')),
                     ),
                     const SizedBox(height: AppMetrics.spaceL),
                     SectionHeader(

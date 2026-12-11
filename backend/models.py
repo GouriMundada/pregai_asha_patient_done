@@ -116,6 +116,23 @@ class RiskAssessment(SerializableMixin, db.Model):
     sync_status = db.Column(db.Text)
 
 
+class NutritionPreference(SerializableMixin, db.Model):
+    """Patient-owned dietary preferences for educational meal suggestions."""
+    __tablename__ = "nutrition_preferences"
+    patient_id = db.Column(db.Text, db.ForeignKey("patients.id", ondelete="CASCADE"), primary_key=True)
+    budget_category = db.Column(db.Text)
+    daily_budget_inr = db.Column(db.Float)
+    budget_period = db.Column(db.Text, nullable=False, default="daily")
+    dietary_pattern = db.Column(db.Text, nullable=False)
+    allergies = db.Column(db.Text, nullable=False, default="")
+    restrictions = db.Column(db.Text, nullable=False, default="")
+    foods_to_avoid = db.Column(db.Text, nullable=False, default="")
+    preferred_language = db.Column(db.Text, nullable=False, default="English")
+    food_preferences = db.Column(db.Text, nullable=False, default="[]")
+    locally_available_foods = db.Column(db.Text, nullable=False, default="[]")
+    updated_at = db.Column(db.DateTime(timezone=True), nullable=False)
+
+
 class AuthUser(db.Model):
     """Server-owned identity for patient and care-team accounts."""
     __tablename__ = "auth_users"
@@ -125,6 +142,62 @@ class AuthUser(db.Model):
     password_hash = db.Column(db.Text, nullable=False)
     role = db.Column(db.Text, nullable=False, default="patient")
     email_verified = db.Column(db.Boolean, nullable=False, default=False)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False)
+
+
+class DoctorProfile(SerializableMixin, db.Model):
+    """Professional details and approval state for a Doctor identity."""
+    __tablename__ = "doctor_profiles"
+    user_id = db.Column(db.Text, db.ForeignKey("auth_users.id", ondelete="CASCADE"), primary_key=True)
+    phone = db.Column(db.Text)
+    hospital_or_clinic = db.Column(db.Text)
+    specialization = db.Column(db.Text)
+    qualification = db.Column(db.Text)
+    location = db.Column(db.Text)
+    profile_photo_path = db.Column(db.Text)
+    medical_registration_number = db.Column(db.Text)
+    state_medical_council = db.Column(db.Text)
+    registration_year = db.Column(db.Integer)
+    years_experience = db.Column(db.Integer)
+    additional_qualifications = db.Column(db.Text)
+    clinic_type = db.Column(db.Text)
+    address = db.Column(db.Text)
+    state = db.Column(db.Text)
+    district = db.Column(db.Text)
+    city = db.Column(db.Text)
+    locality = db.Column(db.Text)
+    pin_code = db.Column(db.Text)
+    consultation_timings = db.Column(db.Text)
+    working_days = db.Column(db.Text)
+    consultation_fees = db.Column(db.Numeric(10, 2))
+    languages_spoken = db.Column(db.Text)
+    services_offered = db.Column(db.Text)
+    profile_completion = db.Column(db.Integer, nullable=False, default=0)
+    approval_status = db.Column(db.Text, nullable=False, default="pending")
+    is_active = db.Column(db.Boolean, nullable=False, default=True)
+    reviewed_by_user_id = db.Column(db.Text, db.ForeignKey("auth_users.id", ondelete="SET NULL"))
+    reviewed_at = db.Column(db.DateTime(timezone=True))
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False)
+
+
+class DoctorVerificationDocument(SerializableMixin, db.Model):
+    __tablename__ = "doctor_verification_documents"
+    id = db.Column(db.Text, primary_key=True)
+    doctor_user_id = db.Column(db.Text, db.ForeignKey("auth_users.id", ondelete="CASCADE"), nullable=False, index=True)
+    storage_path = db.Column(db.Text, nullable=False, unique=True)
+    original_name = db.Column(db.Text, nullable=False)
+    content_type = db.Column(db.Text, nullable=False)
+    status = db.Column(db.Text, nullable=False, default="pending")
+    uploaded_at = db.Column(db.DateTime(timezone=True), nullable=False)
+
+
+class DoctorVerificationEvent(SerializableMixin, db.Model):
+    __tablename__ = "doctor_verification_events"
+    id = db.Column(db.Text, primary_key=True)
+    doctor_user_id = db.Column(db.Text, db.ForeignKey("auth_users.id", ondelete="CASCADE"), nullable=False, index=True)
+    actor_user_id = db.Column(db.Text, db.ForeignKey("auth_users.id", ondelete="SET NULL"))
+    action = db.Column(db.Text, nullable=False)
+    reason = db.Column(db.Text)
     created_at = db.Column(db.DateTime(timezone=True), nullable=False)
 
 

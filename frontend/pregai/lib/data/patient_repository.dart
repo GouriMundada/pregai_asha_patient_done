@@ -12,6 +12,20 @@ import '../session/user_session.dart';
 class PatientRepository {
   static Database? _database;
 
+  /// Convert only absent-email placeholders to SQL/JSON null. Valid addresses
+  /// are trimmed and normalized without inventing a value.
+  static Object? normalizeOptionalEmail(Object? value) {
+    if (value == null) return null;
+    if (value is! String) return value;
+    final normalized = value.trim();
+    if (normalized.isEmpty ||
+        normalized.toLowerCase() == 'none' ||
+        normalized.toLowerCase() == 'null') {
+      return null;
+    }
+    return normalized.toLowerCase();
+  }
+
   Future<Database> get database async {
     if (_database != null) return _database!;
     if (kIsWeb) databaseFactory = databaseFactoryFfiWeb;
@@ -19,7 +33,7 @@ class PatientRepository {
         kIsWeb ? 'pregai.db' : join(await getDatabasesPath(), 'pregai.db');
     _database = await openDatabase(
       dbPath,
-      version: 6,
+      version: 9,
       onCreate: (db, version) => _createSchema(db),
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) await _upgradeV1ToV2(db);
@@ -27,6 +41,9 @@ class PatientRepository {
         if (oldVersion < 4) await _upgradeV3ToV4(db);
         if (oldVersion < 5) await _upgradeV4ToV5(db);
         if (oldVersion < 6) await _upgradeV5ToV6(db);
+        if (oldVersion < 7) await _upgradeV6ToV7(db);
+        if (oldVersion < 8) await _upgradeV7ToV8(db);
+        if (oldVersion < 9) await _upgradeV8ToV9(db);
       },
     );
     await _database!
@@ -43,6 +60,7 @@ class PatientRepository {
         name TEXT NOT NULL,
         email TEXT,
         assigned_doctor_email TEXT,
+        assigned_doctor_id TEXT,
         age INTEGER NOT NULL,
         phone TEXT NOT NULL,
         address TEXT NOT NULL,
@@ -126,6 +144,8 @@ class PatientRepository {
         dietary_pattern TEXT NOT NULL,
         allergies TEXT NOT NULL DEFAULT '[]',
         restrictions TEXT NOT NULL DEFAULT '[]',
+        foods_to_avoid TEXT NOT NULL DEFAULT '',
+        preferred_language TEXT NOT NULL DEFAULT 'English',
         food_preferences TEXT NOT NULL DEFAULT '[]',
         locally_available_foods TEXT NOT NULL DEFAULT '[]',
         updated_at TEXT NOT NULL,
@@ -151,6 +171,13 @@ class PatientRepository {
     ''');
     await db.execute(
         'CREATE TABLE IF NOT EXISTS sync_metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS doctor_directory_cache (
+        doctor_id TEXT PRIMARY KEY,
+        snapshot_json TEXT NOT NULL,
+        cached_at TEXT NOT NULL
+      )
+    ''');
     await db.execute(
         'CREATE INDEX IF NOT EXISTS ix_sync_queue_pending ON sync_queue(status, next_retry_at, id)');
     await db.execute(
@@ -319,6 +346,38 @@ class PatientRepository {
     });
   }
 
+  static Future<void> _upgradeV6ToV7(Database db) async {
+    final columns =
+        await db.rawQuery('PRAGMA table_info(patient_registrations)');
+    if (!columns.any((column) => column['name'] == 'assigned_doctor_id')) {
+      await db.execute(
+          'ALTER TABLE patient_registrations ADD COLUMN assigned_doctor_id TEXT');
+    }
+  }
+
+  static Future<void> _upgradeV7ToV8(Database db) async {
+    final columns =
+        await db.rawQuery('PRAGMA table_info(nutrition_preferences)');
+    if (!columns.any((column) => column['name'] == 'foods_to_avoid')) {
+      await db.execute(
+          'ALTER TABLE nutrition_preferences ADD COLUMN foods_to_avoid TEXT NOT NULL DEFAULT \'\'');
+    }
+    if (!columns.any((column) => column['name'] == 'preferred_language')) {
+      await db.execute(
+          'ALTER TABLE nutrition_preferences ADD COLUMN preferred_language TEXT NOT NULL DEFAULT \'English\'');
+    }
+  }
+
+  static Future<void> _upgradeV8ToV9(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS doctor_directory_cache (
+        doctor_id TEXT PRIMARY KEY,
+        snapshot_json TEXT NOT NULL,
+        cached_at TEXT NOT NULL
+      )
+    ''');
+  }
+
   static Future<void> _upgradeV1ToV2(Database db) async {
     await db.execute(
         'ALTER TABLE patient_registrations ADD COLUMN record_uuid TEXT');
@@ -372,7 +431,7 @@ class PatientRepository {
         ..remove('updated_at')
         ..remove('sync_status')
         ..['id'] = patientId;
-      patientPayload['email'] = row['email'];
+      patientPayload['email'] = normalizeOptionalEmail(row['email']);
       await _enqueue(db, 'patient', patientId, patientPayload);
       final pregnancyPayload = Map<String, Object?>.from(pregnancy)
         ..remove('created_at')
@@ -475,6 +534,7 @@ class PatientRepository {
     required String notes,
     String email = '',
     String assignedDoctorEmail = '',
+    String? assignedDoctorId,
   }) async {
     final db = await database;
     final now = DateTime.now().toUtc().toIso8601String();
@@ -489,10 +549,11 @@ class PatientRepository {
             ? null
             : UserSession.currentUserId,
         'name': name.trim(),
-        'email': email.trim().isEmpty ? null : email.trim().toLowerCase(),
+        'email': normalizeOptionalEmail(email),
         'assigned_doctor_email': assignedDoctorEmail.trim().isEmpty
             ? null
             : assignedDoctorEmail.trim().toLowerCase(),
+        'assigned_doctor_id': assignedDoctorId,
         'age': age,
         'phone': phone.trim(),
         'address': address.trim(),
@@ -519,6 +580,7 @@ class PatientRepository {
         'id': patientId,
         'name': patient['name'],
         'email': patient['email'],
+        'assigned_doctor_id': patient['assigned_doctor_id'],
         'assigned_doctor_email': patient['assigned_doctor_email'],
         'age': age,
         'phone': patient['phone'],
@@ -578,6 +640,36 @@ class PatientRepository {
         orderBy: 'updated_at DESC');
   }
 
+  /// Replace the non-clinical offline directory snapshot only with entries
+  /// returned by the authenticated, server-filtered eligible-Doctor endpoint.
+  Future<void> saveDoctorDirectoryCache(
+      List<Map<String, dynamic>> doctors) async {
+    final eligible = doctors.where((doctor) {
+      final id = doctor['id']?.toString().trim() ?? '';
+      final name = doctor['full_name']?.toString().trim() ?? '';
+      return id.isNotEmpty &&
+          name.isNotEmpty &&
+          doctor['profile_approved'] == true;
+    }).toList();
+    final db = await database;
+    final cachedAt = DateTime.now().toUtc().toIso8601String();
+    await db.transaction((txn) async {
+      await txn.delete('doctor_directory_cache');
+      for (final doctor in eligible) {
+        await txn.insert('doctor_directory_cache', {
+          'doctor_id': doctor['id'].toString(),
+          'snapshot_json': jsonEncode(doctor),
+          'cached_at': cachedAt,
+        });
+      }
+    });
+  }
+
+  Future<List<Map<String, Object?>>> getDoctorDirectoryCache() async {
+    final db = await database;
+    return db.query('doctor_directory_cache', orderBy: 'doctor_id');
+  }
+
   Future<Map<String, Object?>?> getRegistration(String patientId,
       {required String ownerUserId}) async {
     final db = await database;
@@ -613,6 +705,7 @@ class PatientRepository {
         'phone',
         'address',
         'preferred_language',
+        'assigned_doctor_id',
         'assigned_doctor_email',
       };
       final changes = <String, Object?>{
@@ -634,14 +727,18 @@ class PatientRepository {
           'preferred_language':
               changes['preferred_language'] ?? existing['preferred_language'],
           'email': existing['email'],
-          'assigned_doctor_email': changes['assigned_doctor_email'] ??
-              existing['assigned_doctor_email'],
+          'assigned_doctor_id':
+              changes['assigned_doctor_id'] ?? existing['assigned_doctor_id'],
           'emergency_contact_name': existing['emergency_contact_name'],
           'emergency_contact_phone': existing['emergency_contact_phone'],
           'emergency_contact_relationship':
               existing['emergency_contact_relationship'],
           'notes': existing['notes'],
         };
+        if (merged['assigned_doctor_id'] == null) {
+          merged['assigned_doctor_email'] = changes['assigned_doctor_email'] ??
+              existing['assigned_doctor_email'];
+        }
         await _enqueue(txn, 'patient', patientId, merged);
       }
       return true;
@@ -746,6 +843,17 @@ class PatientRepository {
 
   Future<void> saveNutritionPreference(Map<String, Object?> values) async {
     final db = await database;
+    final payload = Map<String, Object?>.from(values)..remove('sync_status');
+    await db.transaction((txn) async {
+      await txn.insert('nutrition_preferences', values,
+          conflictAlgorithm: ConflictAlgorithm.replace);
+      await _enqueue(txn, 'nutrition_preference',
+          values['patient_id']!.toString(), payload);
+    });
+  }
+
+  Future<void> cacheNutritionPreference(Map<String, Object?> values) async {
+    final db = await database;
     await db.insert('nutrition_preferences', values,
         conflictAlgorithm: ConflictAlgorithm.replace);
   }
@@ -770,35 +878,53 @@ class PatientRepository {
     return id;
   }
 
-  Future<int> pendingSyncCount({String? ownerUserId}) async {
+  Future<int> pendingSyncCount(
+      {String? ownerUserId, String? recordType}) async {
     final db = await database;
-    final rows = ownerUserId == null
-        ? await db.rawQuery(
-            "SELECT COUNT(*) AS count FROM sync_queue WHERE status IN ('pending', 'retry', 'syncing', 'failed')")
-        : await db.rawQuery(
-            "SELECT COUNT(*) AS count FROM sync_queue WHERE owner_user_id = ? AND status IN ('pending', 'retry', 'syncing', 'failed')",
-            [ownerUserId]);
+    final filters = <String>[
+      "status IN ('pending', 'retry', 'syncing', 'failed')",
+    ];
+    final args = <Object?>[];
+    if (ownerUserId != null) {
+      filters.add('owner_user_id = ?');
+      args.add(ownerUserId);
+    }
+    if (recordType != null) {
+      final types = recordType.split('|');
+      filters
+          .add('record_type IN (${List.filled(types.length, '?').join(',')})');
+      args.addAll(types);
+    }
+    final rows = await db.rawQuery(
+      'SELECT COUNT(*) AS count FROM sync_queue WHERE ${filters.join(' AND ')}',
+      args,
+    );
     return Sqflite.firstIntValue(rows) ?? 0;
   }
 
-  Future<bool> hasRetryableJobs(String ownerUserId) async {
+  Future<bool> hasRetryableJobs(String ownerUserId,
+      {String? recordType}) async {
     if (ownerUserId.isEmpty) return false;
     final db = await database;
+    final types = recordType?.split('|');
     final rows = await db.rawQuery(
-      "SELECT 1 FROM sync_queue WHERE owner_user_id = ? AND status IN ('pending', 'retry') LIMIT 1",
-      [ownerUserId],
+      "SELECT 1 FROM sync_queue WHERE owner_user_id = ? AND status IN ('pending', 'retry')${types == null ? '' : ' AND record_type IN (${List.filled(types.length, '?').join(',')})'} LIMIT 1",
+      [ownerUserId, ...?types],
     );
     return rows.isNotEmpty;
   }
 
-  Future<Duration?> nextSyncRetryDelay(String ownerUserId) async {
+  Future<Duration?> nextSyncRetryDelay(String ownerUserId,
+      {String? recordType}) async {
     if (ownerUserId.isEmpty) return null;
     final db = await database;
+    final types = recordType?.split('|');
     final rows = await db.query(
       'sync_queue',
       columns: ['next_retry_at'],
-      where: "owner_user_id = ? AND status IN ('pending', 'retry')",
-      whereArgs: [ownerUserId],
+      where:
+          "owner_user_id = ? AND status IN ('pending', 'retry')${types == null ? '' : ' AND record_type IN (${List.filled(types.length, '?').join(',')})'}",
+      whereArgs: [ownerUserId, ...?types],
       orderBy: 'next_retry_at IS NOT NULL, next_retry_at',
       limit: 1,
     );
@@ -835,13 +961,18 @@ class PatientRepository {
   }
 
   Future<List<Map<String, Object?>>> pendingSyncJobs(
-      {int limit = 20, required String ownerUserId}) async {
+      {int limit = 20, required String ownerUserId, String? recordType}) async {
     final db = await database;
+    final types = recordType?.split('|');
     return db.query(
       'sync_queue',
       where:
-          "owner_user_id = ? AND status IN ('pending', 'retry') AND (next_retry_at IS NULL OR next_retry_at <= ?)",
-      whereArgs: [ownerUserId, DateTime.now().toUtc().toIso8601String()],
+          "owner_user_id = ? AND status IN ('pending', 'retry') AND (next_retry_at IS NULL OR next_retry_at <= ?)${types == null ? '' : ' AND record_type IN (${List.filled(types.length, '?').join(',')})'}",
+      whereArgs: [
+        ownerUserId,
+        DateTime.now().toUtc().toIso8601String(),
+        ...?types,
+      ],
       orderBy:
           "CASE record_type WHEN 'patient' THEN 0 WHEN 'pregnancy' THEN 1 WHEN 'anc_visit' THEN 2 ELSE 3 END, id",
       limit: limit,
@@ -859,6 +990,84 @@ class PatientRepository {
         where: 'id = ? AND status IN (?, ?)',
         whereArgs: [jobId, 'pending', 'retry']);
     return count == 1;
+  }
+
+  Future<void> updateSyncJobPayload(
+      int jobId, Map<String, dynamic> payload) async {
+    final db = await database;
+    await db.update(
+      'sync_queue',
+      {
+        'payload': jsonEncode(payload),
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      },
+      where: "id = ? AND status = 'syncing'",
+      whereArgs: [jobId],
+    );
+  }
+
+  Future<void> normalizeLocalPatientEmailPlaceholder(String patientId) async {
+    if (patientId.isEmpty) return;
+    final db = await database;
+    await db.update(
+      'patient_registrations',
+      {'email': null},
+      where:
+          "record_uuid = ? AND email IS NOT NULL AND lower(trim(email)) IN ('none', 'null', '')",
+      whereArgs: [patientId],
+    );
+  }
+
+  /// Parent records must be server-confirmed before dependent jobs are sent.
+  Future<bool> syncDependenciesSatisfied(
+      String recordType, Map<String, dynamic> payload,
+      {required String ownerUserId}) async {
+    if (recordType == 'patient') return true;
+    if (ownerUserId.isEmpty) return false;
+    final db = await database;
+    if (recordType == 'pregnancy') {
+      final patientId = payload['patient_id']?.toString();
+      if (patientId == null || patientId.isEmpty) return false;
+      final parents = await db.query(
+        'patient_registrations',
+        columns: ['sync_status'],
+        where: 'record_uuid = ? AND owner_user_id = ?',
+        whereArgs: [patientId, ownerUserId],
+        limit: 1,
+      );
+      // No owner-scoped local registration means this may be an existing
+      // server patient. Let the authorized endpoint verify that relationship.
+      return parents.isEmpty || parents.first['sync_status'] == 'synced';
+    }
+    if (recordType == 'anc_visit') {
+      final pregnancyId = payload['pregnancy_id']?.toString();
+      if (pregnancyId == null || pregnancyId.isEmpty) return false;
+      final pregnancies = await db.query(
+        'pregnancy_records',
+        columns: ['patient_id', 'sync_status'],
+        where: 'id = ?',
+        whereArgs: [pregnancyId],
+        limit: 1,
+      );
+      if (pregnancies.isEmpty) {
+        // Existing server pregnancies are validated by the endpoint.
+        return true;
+      }
+      if (pregnancies.first['sync_status'] != 'synced') {
+        return false;
+      }
+      final patientId = pregnancies.first['patient_id']?.toString();
+      if (patientId == null || patientId.isEmpty) return false;
+      final parents = await db.query(
+        'patient_registrations',
+        columns: ['sync_status'],
+        where: 'record_uuid = ? AND owner_user_id = ?',
+        whereArgs: [patientId, ownerUserId],
+        limit: 1,
+      );
+      return parents.isEmpty || parents.first['sync_status'] == 'synced';
+    }
+    return true;
   }
 
   Future<void> retryFailedSyncJobs({required String ownerUserId}) async {
@@ -882,9 +1091,40 @@ class PatientRepository {
     final db = await database;
     final rows = await db.query('sync_metadata',
         where: 'key = ?',
-        whereArgs: ['last_successful_sync:$ownerUserId'],
+        // Earlier versions updated this key after each record, so it could
+        // reflect only a partial batch. Keep it intact, but read only the
+        // completion-level key written by recordSuccessfulSync.
+        whereArgs: ['last_completed_sync:$ownerUserId'],
         limit: 1);
     return rows.isEmpty ? null : rows.first['value']?.toString();
+  }
+
+  Future<void> recordSuccessfulSync({
+    required String ownerUserId,
+    DateTime? completedAt,
+  }) async {
+    if (ownerUserId.isEmpty) return;
+    final db = await database;
+    await db.transaction((txn) async {
+      final pending = await txn.query(
+        'sync_queue',
+        columns: ['id'],
+        where:
+            "owner_user_id = ? AND status IN ('pending', 'retry', 'syncing', 'failed')",
+        whereArgs: [ownerUserId],
+        limit: 1,
+      );
+      if (pending.isNotEmpty) return;
+      await txn.insert(
+        'sync_metadata',
+        {
+          'key': 'last_completed_sync:$ownerUserId',
+          'value':
+              (completedAt ?? DateTime.now().toUtc()).toUtc().toIso8601String(),
+        },
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    });
   }
 
   Future<void> markSynchronized(int jobId, String recordType, String recordId,
@@ -893,19 +1133,30 @@ class PatientRepository {
     final now = DateTime.now().toUtc().toIso8601String();
     await db.transaction((txn) async {
       await txn.delete('sync_queue', where: 'id = ?', whereArgs: [jobId]);
-      await txn.insert('sync_metadata',
-          {'key': 'last_successful_sync:$ownerUserId', 'value': now},
-          conflictAlgorithm: ConflictAlgorithm.replace);
       final table = switch (recordType) {
         'patient' => 'patient_registrations',
         'pregnancy' => 'pregnancy_records',
         'anc_visit' => 'anc_visits',
+        'nutrition_preference' => 'nutrition_preferences',
         _ => null,
       };
-      final idColumn = recordType == 'patient' ? 'record_uuid' : 'id';
+      final idColumn = recordType == 'patient'
+          ? 'record_uuid'
+          : recordType == 'nutrition_preference'
+              ? 'patient_id'
+              : 'id';
       if (table != null) {
         await txn.update(table, {'sync_status': 'synced', 'updated_at': now},
             where: '$idColumn = ?', whereArgs: [recordId]);
+      }
+      if (recordType == 'patient') {
+        await txn.update(
+          'patient_registrations',
+          {'email': null},
+          where:
+              "record_uuid = ? AND email IS NOT NULL AND lower(trim(email)) IN ('none', 'null', '')",
+          whereArgs: [recordId],
+        );
       }
     });
   }
@@ -1031,7 +1282,7 @@ class PatientRepository {
     }
     for (final row in rowsByTable['sync_queue']!) {
       if (row['owner_user_id'] != ownerUserId ||
-          !const {'patient', 'pregnancy', 'anc_visit'}
+          !const {'patient', 'pregnancy', 'anc_visit', 'nutrition_preference'}
               .contains(row['record_type']) ||
           !const {'pending', 'retry', 'failed', 'syncing'}
               .contains(row['status']) ||

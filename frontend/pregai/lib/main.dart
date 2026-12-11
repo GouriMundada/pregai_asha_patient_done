@@ -9,6 +9,7 @@ import 'screens/login_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/doctor_dashboard_screen.dart';
 import 'screens/patient_dashboard_screen.dart';
+import 'screens/admin_dashboard_screen.dart';
 import 'screens/patient_records_screen.dart';
 import 'screens/risk_assessment_screen.dart';
 import 'screens/settings_screen.dart';
@@ -50,7 +51,7 @@ class _PregAIAppState extends State<PregAIApp> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed &&
         UserSession.accessToken != null &&
-        !UserSession.isDoctor) {
+        !UserSession.isAdmin) {
       unawaited(_syncOnResume());
     }
   }
@@ -90,6 +91,10 @@ class _PregAIAppState extends State<PregAIApp> with WidgetsBindingObserver {
               '/patient-home': (context) => const RoleGate(
                     allowedRoles: [UserRole.patient],
                     child: PatientDashboardScreen(),
+                  ),
+              '/admin-home': (context) => const RoleGate(
+                    allowedRoles: [UserRole.admin],
+                    child: AdminDashboardScreen(),
                   ),
               '/patient-records': (context) => const RoleGate(
                     allowedRoles: [

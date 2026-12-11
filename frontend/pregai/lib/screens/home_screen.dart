@@ -4,6 +4,7 @@ import '../theme/app_theme.dart';
 import '../widgets/action_card.dart';
 import '../widgets/bottom_navigation.dart';
 import '../widgets/logout_helper.dart';
+import '../session/user_session.dart';
 import 'patient_registration_screen.dart';
 import 'anc_entry_screen.dart';
 import 'reports_screen.dart';
@@ -23,15 +24,16 @@ class HomeScreen extends StatelessWidget {
           MaterialPageRoute(builder: (_) => const PatientRegistrationScreen()),
         ),
       ),
-      _QuickAction(
-        icon: Icons.medical_services_outlined,
-        title: AppLanguage.instance.translate('ANC Entry'),
-        subtitle:
-            AppLanguage.instance.translate('Enter antenatal care details'),
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute(builder: (_) => const AncEntryScreen()),
+      if (UserSession.canRecordAnc)
+        _QuickAction(
+          icon: Icons.medical_services_outlined,
+          title: AppLanguage.instance.translate('ANC Entry'),
+          subtitle:
+              AppLanguage.instance.translate('Enter antenatal care details'),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => const AncEntryScreen()),
+          ),
         ),
-      ),
       _QuickAction(
         icon: Icons.folder_shared_outlined,
         title: AppLanguage.instance.translate('Patient Records'),

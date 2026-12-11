@@ -1,22 +1,26 @@
 import hashlib
+import html
 import re
 import secrets
 import smtplib
 import uuid
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
+from email.utils import formataddr
 
 from flask import Blueprint, current_app, g, jsonify, request
 from flask_jwt_extended import create_access_token
 from sqlalchemy.exc import DBAPIError, IntegrityError, InterfaceError, OperationalError, SQLAlchemyError
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from models import AuthUser, EmailOtp, PasswordResetRateLimit, PasswordResetToken, Patient, db
+from models import AuthUser, DoctorProfile, EmailOtp, PasswordResetRateLimit, PasswordResetToken, Patient, db
 from utils.responses import error, success
 from services.authorization import require_roles
+from services.email_delivery import send_smtp_email
 
 bp = Blueprint("auth", __name__)
 VALID_ROLES = {"patient", "doctor", "asha_worker"}
+LOGIN_ROLES = VALID_ROLES | {"admin"}
 OTP_LIFETIME = timedelta(minutes=10)
 OTP_RESEND_COOLDOWN = timedelta(seconds=60)
 OTP_MAX_ATTEMPTS = 5
@@ -111,15 +115,38 @@ def _send_otp(email, code):
     if not all(config.get(key) for key in required):
         raise RuntimeError("Email OTP delivery is not configured.")
     message = EmailMessage()
-    message["Subject"] = "Your PregAI verification code"
-    message["From"] = config["SMTP_FROM_EMAIL"]
+    message["Subject"] = "Your PregAI Rural email verification code"
+    message["From"] = formataddr(("PregAI Rural", config["SMTP_FROM_EMAIL"]))
     message["To"] = email
-    message.set_content(f"Your PregAI verification code is {code}. It expires in 10 minutes.")
-    with smtplib.SMTP(config["SMTP_HOST"], config["SMTP_PORT"], timeout=15) as smtp:
-        if config.get("SMTP_USE_TLS", True):
-            smtp.starttls()
-        smtp.login(config["SMTP_USERNAME"], config["SMTP_PASSWORD"])
-        smtp.send_message(message)
+    message.set_content(
+        "Hello,\n\n"
+        "Use this one-time code to verify your email address for your PregAI Rural account:\n\n"
+        f"{code}\n\n"
+        "This code expires in 10 minutes. Do not share it with anyone. "
+        "If you did not request this code, you can ignore this email.\n\n"
+        "PregAI Rural"
+    )
+    safe_code = html.escape(code)
+    message.add_alternative(
+        "<!doctype html>"
+        '<html><body style="margin:0;padding:24px;background-color:#f5f7fa;'
+        'font-family:Arial,Helvetica,sans-serif;color:#243247;">'
+        '<main style="max-width:520px;margin:0 auto;padding:28px;background:#ffffff;'
+        'border:1px solid #e3e8ef;border-radius:8px;">'
+        '<p style="margin:0 0 20px;font-size:18px;font-weight:600;">PregAI Rural</p>'
+        '<h1 style="margin:0 0 16px;font-size:22px;">Verify your email address</h1>'
+        '<p style="margin:0 0 16px;line-height:1.5;">Use this one-time code to verify '
+        'the email address for your PregAI Rural account.</p>'
+        f'<p style="margin:0 0 16px;padding:14px;background:#f5f7fa;'
+        f'font-size:28px;font-weight:700;letter-spacing:6px;text-align:center;">{safe_code}</p>'
+        '<p style="margin:0 0 12px;line-height:1.5;">This code expires in 10 minutes. '
+        'Do not share it with anyone.</p>'
+        '<p style="margin:0;color:#526174;line-height:1.5;">If you did not request '
+        'this code, you can ignore this email.</p>'
+        '</main></body></html>',
+        subtype="html",
+    )
+    send_smtp_email(message)
 
 
 def _send_password_reset(email, token):
@@ -403,6 +430,9 @@ def register():
             return error("Invalid or expired verification code.", 400)
         user = AuthUser(id=str(uuid.uuid4()), full_name=name, email=email, password_hash=generate_password_hash(password), role=role, email_verified=True, created_at=now)
         db.session.add(user)
+        if role == "doctor":
+            db.session.flush()
+            db.session.add(DoctorProfile(user_id=user.id, approval_status="pending", is_active=True, created_at=now))
         db.session.delete(otp)
         db.session.commit()
         return success({"message": "Account created successfully", "email": user.email}, 201)
@@ -433,7 +463,7 @@ def login():
         return error("Email and password are required.", 400)
     if len(email) > 254 or not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
         return error("Enter a valid email address.", 400)
-    if not isinstance(requested_role, str) or requested_role not in VALID_ROLES:
+    if not isinstance(requested_role, str) or requested_role not in LOGIN_ROLES:
         return error("Select a valid account role.", 400)
     login_stage = "user_lookup"
     try:

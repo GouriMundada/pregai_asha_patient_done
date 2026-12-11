@@ -33,10 +33,40 @@ class EducationalNutritionRuleEngine implements NutritionRuleEngine {
       return null;
     }
 
-    final vegetarian = profile.dietaryPattern == DietaryPattern.vegetarian;
+    final vegetarian = profile.dietaryPattern == DietaryPattern.vegetarian ||
+        profile.dietaryPattern == DietaryPattern.vegan;
+    final vegan = profile.dietaryPattern == DietaryPattern.vegan;
+    final avoidTerms = [
+      profile.allergies,
+      profile.restrictions,
+      profile.foodsToAvoid
+    ]
+        .expand((value) => value.split(RegExp(r'[,;\n]')))
+        .map((value) => value.trim().toLowerCase())
+        .where((value) => value.isNotEmpty)
+        .toList();
+    const aliases = <String, List<String>>{
+      'groundnuts': ['peanut', 'groundnut', 'nut'],
+      'milk & dairy': ['milk', 'dairy', 'lactose'],
+      'wheat': ['wheat', 'gluten'],
+      'eggs': ['egg'],
+      'fish': ['fish', 'seafood'],
+      'chicken': ['chicken', 'meat', 'poultry'],
+    };
 
-    bool allowed(String food) =>
-        !vegetarian || !_nonVegetarianFoods.contains(food);
+    bool allowed(String food) {
+      if (vegetarian && _nonVegetarianFoods.contains(food)) return false;
+      if (vegan && food == 'Milk & Dairy') return false;
+      final normalized = food.toLowerCase();
+      final mappedTerms = aliases.entries
+          .where((entry) => entry.value
+              .any((alias) => avoidTerms.any((term) => term.contains(alias))))
+          .map((entry) => entry.key)
+          .toSet();
+      if (mappedTerms.contains(normalized)) return false;
+      return !avoidTerms.any(
+          (term) => normalized.contains(term) || term.contains(normalized));
+    }
 
     final preferences = profile.foodPreferences.where(allowed).toList();
     final available = profile.locallyAvailableFoods.where(allowed).toList();
@@ -66,7 +96,9 @@ class EducationalNutritionRuleEngine implements NutritionRuleEngine {
 
     final grain = choose(
       ['Millets (Jowar/Bajra)', 'Wheat', 'Rice'],
-      'Rice',
+      allowed('Rice')
+          ? 'Rice'
+          : 'Choose a grain that meets your dietary needs.',
     );
     final protein = choose(
       [
@@ -77,15 +109,21 @@ class EducationalNutritionRuleEngine implements NutritionRuleEngine {
         if (!vegetarian) 'Chicken',
         if (!vegetarian) 'Fish'
       ],
-      'Lentils (Dal)',
+      allowed('Lentils (Dal)')
+          ? 'Lentils (Dal)'
+          : 'Choose a suitable protein option.',
     );
     final vegetables = choose(
       ['Leafy Greens', 'Seasonal Vegetables'],
-      'Seasonal Vegetables',
+      allowed('Seasonal Vegetables')
+          ? 'Seasonal Vegetables'
+          : 'Choose vegetables that meet your dietary needs.',
     );
     final fruit = choose(
       ['Seasonal Fruits'],
-      'Seasonal Fruits',
+      allowed('Seasonal Fruits')
+          ? 'Seasonal Fruits'
+          : 'Choose fruit that meets your dietary needs.',
     );
     final snack = choose(
       [
@@ -95,7 +133,9 @@ class EducationalNutritionRuleEngine implements NutritionRuleEngine {
         'Lentils (Dal)',
         if (!vegetarian) 'Eggs'
       ],
-      'Seasonal Fruits',
+      allowed('Seasonal Fruits')
+          ? 'Seasonal Fruits'
+          : 'Choose a snack that meets your dietary needs.',
     );
 
     final lowBudget = profile.budget == FoodBudget.low;
@@ -105,22 +145,24 @@ class EducationalNutritionRuleEngine implements NutritionRuleEngine {
       NutritionRecommendation(
         mealContext: 'Breakfast',
         suggestion: '$grain porridge or flatbread with $protein if available.',
-        affordableAlternative:
-            lowBudget ? 'Homemade rice or millet porridge.' : null,
+        affordableAlternative: lowBudget && avoidTerms.isEmpty
+            ? 'Homemade rice or millet porridge.'
+            : null,
         explanation:
             'Uses foods selected in your preferences or local availability where possible.',
       ),
       NutritionRecommendation(
-        mealContext: 'Mid-Morning',
+        mealContext: 'Mid-Morning Snack',
         suggestion: 'A serving of $fruit, washed thoroughly before eating.',
-        affordableAlternative:
-            lowBudget ? 'Choose an affordable seasonal fruit.' : null,
+        affordableAlternative: lowBudget && avoidTerms.isEmpty
+            ? 'Choose an affordable seasonal fruit.'
+            : null,
         explanation: 'Seasonal fruit can add variety and fibre to your meals.',
       ),
       NutritionRecommendation(
         mealContext: 'Lunch',
         suggestion: '$grain with $protein and $vegetables.',
-        affordableAlternative: lowBudget || mediumBudget
+        affordableAlternative: (lowBudget || mediumBudget) && avoidTerms.isEmpty
             ? 'Rice or roti with dal and seasonal vegetables.'
             : null,
         explanation:
@@ -129,7 +171,7 @@ class EducationalNutritionRuleEngine implements NutritionRuleEngine {
       NutritionRecommendation(
         mealContext: 'Evening Snack',
         suggestion: '$snack as a snack, if suitable for you.',
-        affordableAlternative: lowBudget
+        affordableAlternative: lowBudget && avoidTerms.isEmpty
             ? 'A small serving of roasted groundnuts, if tolerated.'
             : null,
         explanation:
@@ -138,8 +180,9 @@ class EducationalNutritionRuleEngine implements NutritionRuleEngine {
       NutritionRecommendation(
         mealContext: 'Dinner',
         suggestion: '$grain with $protein and $vegetables.',
-        affordableAlternative:
-            lowBudget ? 'Dal, seasonal vegetables, and rice or roti.' : null,
+        affordableAlternative: lowBudget && avoidTerms.isEmpty
+            ? 'Dal, seasonal vegetables, and rice or roti.'
+            : null,
         explanation:
             'A varied meal can help provide energy and different nutrients.',
       ),

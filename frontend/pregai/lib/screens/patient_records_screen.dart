@@ -1,15 +1,20 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import '../localization/app_language.dart';
 
 import '../data/patient_repository.dart';
 import '../services/auth_api.dart';
+import '../services/sync_service.dart';
 import '../session/user_session.dart';
 import '../theme/app_theme.dart';
 import '../widgets/bottom_navigation.dart';
 import 'patient_details_screen.dart';
 
 class PatientRecordsScreen extends StatefulWidget {
-  const PatientRecordsScreen({super.key});
+  final PatientRepository? repository;
+
+  const PatientRecordsScreen({super.key, this.repository});
 
   @override
   State<PatientRecordsScreen> createState() => _PatientRecordsScreenState();
@@ -22,23 +27,38 @@ class _PatientRecordsScreenState extends State<PatientRecordsScreen> {
   bool _showingLocalRecords = false;
   String? _loadError;
   List<Map<String, dynamic>> _patients = [];
+  StreamSubscription<void>? _syncSubscription;
+
+  PatientRepository get _repository => widget.repository ?? PatientRepository();
 
   @override
   void initState() {
     super.initState();
+    _syncSubscription = SyncService.syncEvents.listen((_) => _load());
     _load();
+  }
+
+  @override
+  void dispose() {
+    _syncSubscription?.cancel();
+    super.dispose();
   }
 
   Future<void> _load() async {
     if (mounted) setState(() => _loading = true);
     List<Map<String, dynamic>> patients = [];
+    List<Map<String, dynamic>> localPatients = [];
     var offline = false;
     var showingLocalRecords = false;
     String? loadError;
     try {
       patients = await AuthApi.getPatients();
     } on AuthApiException catch (error) {
-      if (error.statusCode == null &&
+      // A transient server/database failure (including the backend's 503
+      // "Unable to verify account access" response) must not hide the
+      // authenticated ASHA worker's owner-scoped local cache. Keep actual
+      // authentication and authorization failures server-enforced.
+      if ((error.statusCode == null || error.statusCode! >= 500) &&
           UserSession.currentRole != UserRole.doctor) {
         offline = true;
       } else {
@@ -49,20 +69,42 @@ class _PatientRecordsScreenState extends State<PatientRecordsScreen> {
     }
     // A Doctor's list must always come from the server-side assignment scope.
     // Local ASHA registrations are not proof of a Doctor assignment.
-    if (loadError == null &&
-        patients.isEmpty &&
-        UserSession.currentRole != UserRole.doctor &&
-        offline) {
+    if (loadError == null && UserSession.currentRole != UserRole.doctor) {
       try {
-        final rows = await PatientRepository()
-            .getRegistrations(ownerUserId: UserSession.currentUserId);
-        patients = rows
+        final rows = await _repository.getRegistrations(
+            ownerUserId: UserSession.currentUserId);
+        localPatients = rows
             .map((row) =>
                 Map<String, dynamic>.from(row)..['id'] = row['record_uuid'])
             .toList();
-        showingLocalRecords = patients.isNotEmpty;
+        final merged = <String, Map<String, dynamic>>{};
+        for (final patient in patients) {
+          final id = (patient['id'] ?? patient['record_uuid'])?.toString();
+          if (id != null && id.isNotEmpty) merged[id] = patient;
+        }
+        final serverIds = merged.keys.toSet();
+        for (final patient in localPatients) {
+          final id = (patient['id'] ?? patient['record_uuid'])?.toString();
+          if (id == null || id.isEmpty) continue;
+          final existing = merged[id];
+          // Keep server values authoritative while filling fields omitted by
+          // list responses from the owner's durable local registration.
+          merged[id] = existing == null
+              ? patient
+              : <String, dynamic>{...patient, ...existing};
+        }
+        patients = merged.values.toList();
+        showingLocalRecords = offline
+            ? localPatients.isNotEmpty
+            : localPatients.any((patient) {
+                final id = (patient['id'] ?? patient['record_uuid']).toString();
+                return !serverIds.contains(id) ||
+                    patient['sync_status'] != 'synced';
+              });
       } on Exception {
-        loadError = 'Could not load patient records saved on this device.';
+        if (offline && patients.isEmpty) {
+          loadError = 'Could not load patient records saved on this device.';
+        }
       }
     }
     if (mounted) {
@@ -122,7 +164,7 @@ class _PatientRecordsScreenState extends State<PatientRecordsScreen> {
               padding: const EdgeInsets.only(bottom: AppMetrics.spaceS),
               child: Text(AppLanguage.instance.translate(_offline
                   ? 'Server unavailable. Showing records saved on this device.'
-                  : 'Showing local records. Their cloud sync is not confirmed.')),
+                  : 'Some records are saved locally and may still be syncing.')),
             ),
           Expanded(
             child: _loading
@@ -193,7 +235,8 @@ class _PatientRecordsScreenState extends State<PatientRecordsScreen> {
                                             builder: (_) =>
                                                 PatientDetailsScreen(
                                                     patientId: id,
-                                                    initialPatient: patient)))
+                                                    initialPatient: patient,
+                                                    repository: _repository)))
                                         .then((_) => _load()),
                                   ),
                                 );

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import '../data/patient_repository.dart';
 import '../localization/app_language.dart';
 import '../services/auth_api.dart';
+import '../services/sync_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_button.dart';
 import '../widgets/bottom_navigation.dart';
@@ -8,7 +10,8 @@ import 'risk_result_screen.dart';
 
 class RiskAssessmentScreen extends StatefulWidget {
   final String? patientId;
-  const RiskAssessmentScreen({super.key, this.patientId});
+  final PatientRepository? repository;
+  const RiskAssessmentScreen({super.key, this.patientId, this.repository});
 
   @override
   State<RiskAssessmentScreen> createState() => _RiskAssessmentScreenState();
@@ -20,6 +23,8 @@ class _RiskAssessmentScreenState extends State<RiskAssessmentScreen> {
   bool _loading = true;
   bool _busy = false;
   String? _error;
+  late final PatientRepository _repository =
+      widget.repository ?? PatientRepository();
 
   @override
   void initState() {
@@ -72,11 +77,74 @@ class _RiskAssessmentScreenState extends State<RiskAssessmentScreen> {
     try {
       final patientId = selectedPatient['id'].toString();
 
+      var patientDetails = <String, dynamic>{};
+      AuthApiException? patientLoadError;
+      try {
+        patientDetails = await AuthApi.getPatient(patientId);
+      } on AuthApiException catch (error) {
+        patientLoadError = error;
+      }
+      final serverPregnancyId = _firstRecordId(patientDetails['pregnancies']);
+      String? currentPregnancyId = serverPregnancyId;
+      List<Map<String, Object?>> localVisits = const [];
+      try {
+        final localPregnancies = await _repository.getPregnancies(patientId);
+        currentPregnancyId ??= _firstRecordId(localPregnancies);
+        localVisits = await _repository.getAncVisits(patientId);
+      } on Object {
+        // Server assessment remains available when this device's SQLite store
+        // cannot be read.
+      }
+
+      if (currentPregnancyId != null) {
+        var serverVisitIds = _recordIds(patientDetails['anc_visits']);
+        var pendingVisits = _pendingVisits(
+          localVisits,
+          patientId: patientId,
+          pregnancyId: currentPregnancyId,
+          serverVisitIds: serverVisitIds,
+        );
+        if (pendingVisits.isNotEmpty) {
+          // Try the existing identity-bound outbox before assessing. This only
+          // uploads already-saved records through the authorized ANC endpoint.
+          await SyncService.syncPending();
+          try {
+            patientDetails = await AuthApi.getPatient(patientId);
+            patientLoadError = null;
+          } on AuthApiException catch (error) {
+            // Keep the pending-sync explanation below when the visit did not
+            // reach the server.
+            patientLoadError = error;
+          }
+          try {
+            localVisits = await _repository.getAncVisits(patientId);
+          } on Object {
+            // Use the snapshot captured before the sync attempt.
+          }
+          serverVisitIds = _recordIds(patientDetails['anc_visits']);
+          pendingVisits = _pendingVisits(
+            localVisits,
+            patientId: patientId,
+            pregnancyId: currentPregnancyId,
+            serverVisitIds: serverVisitIds,
+          );
+          if (pendingVisits.isNotEmpty) {
+            if (mounted) {
+              setState(() => _error = AppLanguage.instance.translate(
+                  'An ANC visit for this pregnancy is saved on this device but is still pending sync. Reconnect or retry synchronization before running Risk Assessment.'));
+            }
+            return;
+          }
+        }
+      }
+
+      if (patientLoadError != null) throw patientLoadError;
+
       final result = await AuthApi.assessRisk(patientId);
 
       if (!mounted) return;
 
-      final patientDetails = await AuthApi.getPatient(patientId);
+      patientDetails = await AuthApi.getPatient(patientId);
 
       if (!mounted) return;
 
@@ -98,6 +166,35 @@ class _RiskAssessmentScreenState extends State<RiskAssessmentScreen> {
       }
     }
   }
+
+  String? _firstRecordId(dynamic rows) {
+    if (rows is! List || rows.isEmpty || rows.first is! Map) return null;
+    final id = (rows.first as Map)['id']?.toString();
+    return id == null || id.isEmpty ? null : id;
+  }
+
+  Set<String> _recordIds(dynamic rows) {
+    if (rows is! List) return <String>{};
+    return rows
+        .whereType<Map>()
+        .map((row) => row['id']?.toString() ?? '')
+        .where((id) => id.isNotEmpty)
+        .toSet();
+  }
+
+  List<Map<String, Object?>> _pendingVisits(
+    List<Map<String, Object?>> rows, {
+    required String patientId,
+    required String pregnancyId,
+    required Set<String> serverVisitIds,
+  }) =>
+      rows.where((row) {
+        final id = row['id']?.toString();
+        return row['patient_id']?.toString() == patientId &&
+            row['pregnancy_id']?.toString() == pregnancyId &&
+            row['sync_status'] != 'synced' &&
+            (id == null || !serverVisitIds.contains(id));
+      }).toList();
 
   @override
   Widget build(BuildContext context) {

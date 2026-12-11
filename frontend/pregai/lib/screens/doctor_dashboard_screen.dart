@@ -6,6 +6,9 @@ import '../widgets/action_card.dart';
 import '../widgets/bottom_navigation.dart';
 import '../widgets/logout_helper.dart';
 import 'reports_screen.dart';
+import 'patient_assignment_requests_screen.dart';
+import '../services/auth_api.dart';
+import 'doctor_profile_screen.dart';
 
 /// Doctor's dashboard — a tab-root screen reusing the same
 /// PatientRecordsScreen/RiskAssessmentScreen/
@@ -14,33 +17,90 @@ import 'reports_screen.dart';
 /// Reports quick action. No Doctor-only screens needed to be created
 /// beyond this dashboard shell, since the underlying data screens are
 /// already shared/generic.
-class DoctorDashboardScreen extends StatelessWidget {
+class DoctorDashboardScreen extends StatefulWidget {
   const DoctorDashboardScreen({super.key});
+
+  @override
+  State<DoctorDashboardScreen> createState() => _DoctorDashboardScreenState();
+}
+
+class _DoctorDashboardScreenState extends State<DoctorDashboardScreen> {
+  int? _pendingRequestCount;
+  Map<String, dynamic>? _doctorProfile;
+
+  @override
+  void initState() {
+    super.initState();
+    _refreshRequestCount();
+  }
+
+  Future<void> _refreshRequestCount() async {
+    try {
+      final profile = await AuthApi.getMyDoctorProfile();
+      if (mounted) setState(() => _doctorProfile = profile);
+      if (!{'approved', 'legacy'}.contains(profile['approval_status']) || profile['is_active'] == false) return;
+      final requests = await AuthApi.getPendingPatientAssignmentRequests();
+      if (mounted) setState(() => _pendingRequestCount = requests.length);
+    } on Exception {
+      if (mounted) setState(() => _pendingRequestCount = null);
+    }
+  }
+
+  Future<void> _openProfile() async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const DoctorProfileScreen()));
+    await _refreshRequestCount();
+  }
+
+  Future<void> _openAssignmentRequests() async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => const PatientAssignmentRequestsScreen(),
+    ));
+    await _refreshRequestCount();
+  }
 
   @override
   Widget build(BuildContext context) {
     AppLanguageScope.maybeOf(context);
+    final canUseClinicalFeatures =
+        {'approved', 'legacy'}.contains(_doctorProfile?['approval_status']) &&
+            _doctorProfile?['is_active'] != false;
     final actions = [
-      _QuickAction(
+      if (canUseClinicalFeatures) _QuickAction(
         icon: Icons.folder_shared_outlined,
         title: AppLanguage.instance.translate("Patient Records"),
         subtitle: AppLanguage.instance.translate("Patients under your care"),
         onTap: () => Navigator.of(context).pushNamed('/patient-records'),
       ),
-      _QuickAction(
+      if (canUseClinicalFeatures) _QuickAction(
+        icon: Icons.assignment_ind_outlined,
+        title: AppLanguage.instance.translate('Patient Assignment Requests'),
+        subtitle: _pendingRequestCount == null
+            ? AppLanguage.instance.translate('Tap to view requests')
+            : '$_pendingRequestCount ${AppLanguage.instance.translate('pending requests')}',
+        onTap: _openAssignmentRequests,
+      ),
+      if (canUseClinicalFeatures) _QuickAction(
         icon: Icons.health_and_safety_outlined,
         title: AppLanguage.instance.translate("Risk Assessment"),
         subtitle:
             AppLanguage.instance.translate("Vitals, labs, and risk status"),
         onTap: () => Navigator.of(context).pushNamed('/risk-assessment'),
       ),
-      _QuickAction(
+      if (canUseClinicalFeatures) _QuickAction(
         icon: Icons.analytics_outlined,
         title: AppLanguage.instance.translate("Reports"),
         subtitle: AppLanguage.instance.translate("Clinical summaries"),
         onTap: () => Navigator.of(context).push(
           MaterialPageRoute(builder: (_) => const ReportsScreen()),
         ),
+      ),
+      _QuickAction(
+        icon: Icons.badge_outlined,
+        title: 'Professional Profile',
+        subtitle: _doctorProfile == null
+            ? 'Complete your professional details'
+            : '${_doctorProfile!['profile_completion'] ?? 0}% complete · ${_doctorProfile!['approval_status'] ?? 'pending'}',
+        onTap: _openProfile,
       ),
     ];
 
@@ -73,7 +133,7 @@ class DoctorDashboardScreen extends StatelessWidget {
                   crossAxisCount: 2,
                   mainAxisSpacing: AppMetrics.spaceM,
                   crossAxisSpacing: AppMetrics.spaceM,
-                  childAspectRatio: 0.92,
+                  childAspectRatio: 0.78,
                 ),
                 delegate: SliverChildBuilderDelegate(
                   (context, index) {

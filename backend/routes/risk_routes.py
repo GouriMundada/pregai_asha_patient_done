@@ -35,8 +35,19 @@ def risk_assessment():
     pregnancy = PregnancyRecord.query.filter_by(patient_id=patient_id).order_by(PregnancyRecord.created_at.desc()).first()
     if pregnancy is None:
         return error("Pregnancy information must be saved before risk assessment.", 400)
-    visit = AncVisit.query.filter_by(patient_id=patient_id).order_by(AncVisit.visit_date.desc()).first()
+    # Only assess a visit linked to the selected patient's current pregnancy.
+    # A newer visit from a previous pregnancy must never supply current vitals.
+    visit = (
+        AncVisit.query.filter_by(
+            patient_id=patient_id,
+            pregnancy_id=pregnancy.id,
+        )
+        .order_by(AncVisit.visit_date.desc(), AncVisit.created_at.desc())
+        .first()
+    )
     if visit is None:
+        return error("An ANC visit with measured values is required before risk assessment.", 400)
+    if visit.systolic_bp is None or visit.diastolic_bp is None:
         return error("An ANC visit with measured values is required before risk assessment.", 400)
 
     patient_data = patient.to_dict()

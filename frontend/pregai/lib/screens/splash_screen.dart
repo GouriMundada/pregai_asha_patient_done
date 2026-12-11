@@ -34,6 +34,7 @@ class _SplashScreenState extends State<SplashScreen>
         UserRole.patient => '/patient-home',
         UserRole.doctor => '/doctor-home',
         UserRole.ashaWorker => '/home',
+        UserRole.admin => '/admin-home',
         null => '/login',
       };
       Navigator.of(context).pushReplacementNamed(route);

@@ -4,7 +4,10 @@ import 'package:flutter/material.dart';
 import '../localization/app_language.dart';
 import '../data/dummy_data.dart';
 import '../data/patient_repository.dart';
+import '../models/doctor_directory_entry.dart';
 import '../services/sync_service.dart';
+import 'doctor_directory_screen.dart';
+import '../session/user_session.dart';
 import '../models/patient.dart';
 import '../theme/app_theme.dart';
 import '../utils/validators.dart';
@@ -27,7 +30,6 @@ class _PatientRegistrationScreenState extends State<PatientRegistrationScreen> {
   final _ageController = TextEditingController();
   final _phoneController = TextEditingController();
   final _emailController = TextEditingController();
-  final _doctorEmailController = TextEditingController();
   final _addressController = TextEditingController();
 
   final _lmpController = TextEditingController();
@@ -50,6 +52,8 @@ class _PatientRegistrationScreenState extends State<PatientRegistrationScreen> {
 
   bool _isSaving = false;
   String? _crossFieldError;
+  String? _selectedDoctorId;
+  String? _selectedDoctorName;
 
   final _gravidityOptions = List.generate(8, (i) => i + 1);
   final _parityOptions = List.generate(8, (i) => i);
@@ -63,12 +67,16 @@ class _PatientRegistrationScreenState extends State<PatientRegistrationScreen> {
   ];
 
   @override
+  void initState() {
+    super.initState();
+  }
+
+  @override
   void dispose() {
     _nameController.dispose();
     _ageController.dispose();
     _phoneController.dispose();
     _emailController.dispose();
-    _doctorEmailController.dispose();
     _addressController.dispose();
     _lmpController.dispose();
     _eddController.dispose();
@@ -161,7 +169,7 @@ class _PatientRegistrationScreenState extends State<PatientRegistrationScreen> {
         age: int.parse(_ageController.text.trim()),
         phone: _phoneController.text.trim(),
         email: _emailController.text.trim(),
-        assignedDoctorEmail: _doctorEmailController.text.trim(),
+        assignedDoctorId: _selectedDoctorId,
         address: _addressController.text.trim(),
         preferredLanguage: _preferredLanguage!,
         lmp: _lmpController.text.trim(),
@@ -237,6 +245,46 @@ class _PatientRegistrationScreenState extends State<PatientRegistrationScreen> {
         ),
       );
     }
+  }
+
+  Widget _buildDoctorSelector() {
+    if (!UserSession.isPatient && !UserSession.isAshaWorker) {
+      return const SizedBox.shrink();
+    }
+    final label = AppLanguage.instance.translate('Doctor (optional)');
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: AppMetrics.spaceM),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: Theme.of(context).textTheme.titleSmall),
+          const SizedBox(height: AppMetrics.spaceS),
+          OutlinedButton.icon(
+            onPressed: () async {
+              final doctor = await Navigator.of(context).push<DoctorDirectoryEntry>(
+                MaterialPageRoute(builder: (_) => const DoctorDirectoryScreen()),
+              );
+              if (doctor != null && mounted) {
+                setState(() {
+                  _selectedDoctorId = doctor.id;
+                  _selectedDoctorName = doctor.fullName;
+                });
+              }
+            },
+            icon: const Icon(Icons.search),
+            label: Text(_selectedDoctorName ?? 'Browse Doctor Directory'),
+          ),
+          if (_selectedDoctorId != null)
+            TextButton(onPressed: () => setState(() { _selectedDoctorId = null; _selectedDoctorName = null; }), child: const Text('Clear selection')),
+          const SizedBox(height: AppMetrics.spaceS),
+          Text(
+              UserSession.isPatient
+                  ? 'Optional. Choosing a Doctor sends an assignment request for their acceptance.'
+                  : 'Optional. You can leave this patient unassigned.',
+              style: Theme.of(context).textTheme.bodySmall),
+        ],
+      ),
+    );
   }
 
   DateTime? _parseDisplayDate(String value) {
@@ -322,14 +370,7 @@ class _PatientRegistrationScreenState extends State<PatientRegistrationScreen> {
                     AppLanguage.instance.translate(
                         'If the patient has a verified PregAI account, enter its email to link this record. The account can also link it later using the same verified email.'),
                     style: Theme.of(context).textTheme.bodySmall),
-                AppTextField(
-                  label: AppLanguage.instance
-                      .translate("Assigned Doctor Email (optional)"),
-                  icon: Icons.medical_services_outlined,
-                  keyboardType: TextInputType.emailAddress,
-                  controller: _doctorEmailController,
-                  validator: (value) => Validators.email(value),
-                ),
+                _buildDoctorSelector(),
                 AppDropdownField<String>(
                   label: AppLanguage.instance.translate("Preferred Language"),
                   icon: Icons.translate_rounded,

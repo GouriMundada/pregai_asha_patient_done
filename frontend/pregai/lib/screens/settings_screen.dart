@@ -61,7 +61,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             UserSession.currentUserEmail,
             ownerUserId: UserSession.currentUserId);
         if (local != null) patient = Map<String, dynamic>.from(local);
-      } on Exception {
+      } on Object {
         // Offline profile storage may not be available on every platform.
       }
     }
@@ -250,7 +250,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               icon: Icons.storage_outlined,
             ),
             _SettingsCard(children: [
-              if (UserSession.currentRole != UserRole.doctor)
+              if (UserSession.isPatient || UserSession.isAshaWorker)
                 _SettingsTile(
                   icon: Icons.sync_rounded,
                   title: _t('Data Synchronization'),

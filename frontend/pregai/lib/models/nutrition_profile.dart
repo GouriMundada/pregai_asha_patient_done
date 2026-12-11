@@ -1,7 +1,6 @@
 /// Food budget category selected by the patient/health worker.
-/// Deliberately has no medical meaning of its own — it exists only so
-/// a future validated nutrition rule engine can pick affordable
-/// options for the right budget band.
+/// It only selects educational meal-suggestion alternatives and has
+/// no medical meaning.
 enum FoodBudget { low, medium, higher }
 
 extension FoodBudgetX on FoodBudget {
@@ -20,7 +19,7 @@ extension FoodBudgetX on FoodBudget {
 /// Dietary pattern. Kept to the two categories the project currently
 /// specifies; extend this enum (not a free-text field) if the team's
 /// nutrition rule set later requires more.
-enum DietaryPattern { vegetarian, nonVegetarian }
+enum DietaryPattern { vegetarian, nonVegetarian, vegan, other }
 
 extension DietaryPatternX on DietaryPattern {
   String get label {
@@ -29,15 +28,17 @@ extension DietaryPatternX on DietaryPattern {
         return 'Vegetarian';
       case DietaryPattern.nonVegetarian:
         return 'Non-vegetarian';
+      case DietaryPattern.vegan:
+        return 'Vegan';
+      case DietaryPattern.other:
+        return 'Other';
     }
   }
 }
 
-/// A single patient's nutrition-personalization inputs — the
-/// structured data the (future) validated nutrition rule engine will
-/// read, never medical conclusions in themselves. Always associated
-/// with exactly one [patientId]; see NutritionStore for how these are
-/// kept isolated per patient.
+/// A patient's educational meal-suggestion inputs. These structured
+/// preferences are not medical conclusions and belong to exactly one
+/// [patientId]. See NutritionStore for local persistence.
 class NutritionProfile {
   final String patientId;
   final FoodBudget budget;
@@ -45,12 +46,17 @@ class NutritionProfile {
 
   /// Foods the patient likes/prefers, as structured category values
   /// (see DummyData.nutritionFoodOptions) — never free text, so the
-  /// rule engine can match against a known vocabulary.
+  /// educational engine can match against a known vocabulary.
   final List<String> foodPreferences;
 
   /// Foods commonly available/affordable to the patient locally —
   /// same structured vocabulary as [foodPreferences].
   final List<String> locallyAvailableFoods;
+  final String allergies;
+  final String restrictions;
+  final String foodsToAvoid;
+  final String preferredLanguage;
+  final String syncStatus;
 
   final DateTime updatedAt;
 
@@ -60,6 +66,11 @@ class NutritionProfile {
     required this.dietaryPattern,
     this.foodPreferences = const [],
     this.locallyAvailableFoods = const [],
+    this.allergies = '',
+    this.restrictions = '',
+    this.foodsToAvoid = '',
+    this.preferredLanguage = 'English',
+    this.syncStatus = 'pending',
     required this.updatedAt,
   });
 
@@ -68,6 +79,11 @@ class NutritionProfile {
     DietaryPattern? dietaryPattern,
     List<String>? foodPreferences,
     List<String>? locallyAvailableFoods,
+    String? allergies,
+    String? restrictions,
+    String? foodsToAvoid,
+    String? preferredLanguage,
+    String? syncStatus,
     DateTime? updatedAt,
   }) {
     return NutritionProfile(
@@ -77,6 +93,11 @@ class NutritionProfile {
       foodPreferences: foodPreferences ?? this.foodPreferences,
       locallyAvailableFoods:
           locallyAvailableFoods ?? this.locallyAvailableFoods,
+      allergies: allergies ?? this.allergies,
+      restrictions: restrictions ?? this.restrictions,
+      foodsToAvoid: foodsToAvoid ?? this.foodsToAvoid,
+      preferredLanguage: preferredLanguage ?? this.preferredLanguage,
+      syncStatus: syncStatus ?? this.syncStatus,
       updatedAt: updatedAt ?? this.updatedAt,
     );
   }

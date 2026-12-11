@@ -4,14 +4,9 @@ import '../models/nutrition_profile.dart';
 import '../models/patient.dart';
 import 'nutrition_rule_engine.dart';
 
-/// Orchestrates building a [NutritionPlan] for a patient: gathers the
-/// existing Patient/Pregnancy/ANC data and the patient's
-/// [NutritionProfile], then hands them to a [NutritionRuleEngine].
-///
-/// This is the one class screens call â€” they never talk to
-/// [NutritionRuleEngine] directly â€” so swapping in the team's
-/// validated rules later (via the constructor's `engine` parameter)
-/// never requires touching the UI layer.
+/// Builds educational meal suggestions from a patient's [Patient] record
+/// and [NutritionProfile]. The default engine is not clinically validated
+/// and does not personalize by trimester or health condition.
 class NutritionPersonalizationService {
   final NutritionRuleEngine _engine;
 
@@ -19,11 +14,8 @@ class NutritionPersonalizationService {
     NutritionRuleEngine engine = const EducationalNutritionRuleEngine(),
   }) : _engine = engine;
 
-  /// Builds the plan for [patient] using their saved [profile].
-  /// [healthConsiderations] should be whatever the existing validated
-  /// rule-based system has produced for this patient â€” pass an empty
-  /// list (the default) until that integration exists; see
-  /// NutritionConsideration's doc comment.
+  /// [healthConsiderations] remains available for a future engine
+  /// integration. The current educational engine does not use it.
   NutritionPlan? buildPlan({
     required Patient patient,
     required NutritionProfile profile,

@@ -8,6 +8,9 @@ __pycache__/
 *.pyc
 .venv/
 venv/
+backend/.python314/
+backend/python-*-amd64.exe
+backend/certs/*.crt
 
 # Flutter generated files
 .dart_tool/
@@ -37,3 +40,8 @@ patient_search.txt
 # Backup files
 *.backup
 *.before-choice-fix.backup
+
+# Local runtime and test cache
+.pytest_cache/
+frontend/pregai/.dart_runtime/
+frontend/pregai/.flutter_appdata/

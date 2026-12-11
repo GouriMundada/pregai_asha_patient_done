@@ -59,13 +59,14 @@ class _RoleLoginScreenState extends State<RoleLoginScreen> {
       UserSession.accessToken = user.token;
       await UserSession.persist();
       if (!mounted) return;
-      if (user.role != UserRole.doctor) {
+      if (user.role != UserRole.doctor && user.role != UserRole.admin) {
         unawaited(SyncService.syncPending());
       }
       final route = switch (user.role) {
         UserRole.ashaWorker => '/home',
         UserRole.doctor => '/doctor-home',
-        UserRole.patient => '/patient-home'
+        UserRole.patient => '/patient-home',
+        UserRole.admin => '/admin-home',
       };
       Navigator.of(context).pushNamedAndRemoveUntil(route, (route) => false);
     } on AuthApiException catch (e) {
@@ -111,7 +112,9 @@ class _RoleLoginScreenState extends State<RoleLoginScreen> {
                                       UserRole.doctor =>
                                         Icons.medical_services_rounded,
                                       UserRole.ashaWorker =>
-                                        Icons.volunteer_activism_rounded
+                                          Icons.volunteer_activism_rounded,
+                                      UserRole.admin =>
+                                          Icons.admin_panel_settings_outlined,
                                     },
                                     size: 64,
                                     color: AppColors.primary),

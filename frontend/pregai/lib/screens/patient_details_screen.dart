@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../data/patient_repository.dart';
 import '../localization/app_language.dart';
+import '../models/doctor_directory_entry.dart';
 import '../services/auth_api.dart';
 import '../services/sync_service.dart';
 import '../session/user_session.dart';
@@ -14,13 +15,18 @@ import 'patient_information_edit_screen.dart';
 import 'pregnancy_information_edit_screen.dart';
 import 'risk_assessment_screen.dart';
 import 'risk_result_screen.dart';
+import 'doctor_directory_screen.dart';
 
 class PatientDetailsScreen extends StatefulWidget {
   final String patientId;
   final Map<String, dynamic>? initialPatient;
+  final PatientRepository? repository;
 
   const PatientDetailsScreen(
-      {super.key, required this.patientId, this.initialPatient});
+      {super.key,
+      required this.patientId,
+      this.initialPatient,
+      this.repository});
 
   @override
   State<PatientDetailsScreen> createState() => _PatientDetailsScreenState();
@@ -33,6 +39,8 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
   bool _assigningDoctor = false;
   bool _offline = false;
   String? _loadError;
+
+  PatientRepository get _repository => widget.repository ?? PatientRepository();
 
   String _t(String value) => AppLanguage.instance.translate(value);
 
@@ -51,6 +59,7 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
       patient = await AuthApi.getPatient(widget.patientId);
     } on AuthApiException catch (error) {
       if (error.statusCode == null ||
+          error.statusCode! >= 500 ||
           (error.statusCode == 404 && !UserSession.isDoctor)) {
         offline = true;
       } else {
@@ -59,12 +68,11 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
     }
     if (loadError == null) {
       try {
-        final repository = PatientRepository();
-        final local = await repository.getRegistration(widget.patientId,
+        final local = await _repository.getRegistration(widget.patientId,
             ownerUserId: UserSession.currentUserId);
         final localPregnancies =
-            await repository.getPregnancies(widget.patientId);
-        final localVisits = await repository.getAncVisits(widget.patientId);
+            await _repository.getPregnancies(widget.patientId);
+        final localVisits = await _repository.getAncVisits(widget.patientId);
         if (patient == null) {
           patient = widget.initialPatient;
           if (local != null) {
@@ -85,6 +93,8 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
               'phone',
               'address',
               'preferred_language',
+              'assigned_doctor_id',
+              'assigned_doctor_email',
             ]) {
               if (local[key] != null) patient[key] = local[key];
             }
@@ -110,58 +120,27 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
     });
   }
 
-  Future<void> _assignDoctor(Map<String, dynamic> patient) async {
+  Future<void> _assignDoctor() async {
     if (_assigningDoctor) return;
-    final emailController = TextEditingController();
-    final email = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(_t('Assign Doctor')),
-        content: TextField(
-          controller: emailController,
-          keyboardType: TextInputType.emailAddress,
-          autofocus: true,
-          decoration: InputDecoration(
-            labelText: _t('Doctor email'),
-            hintText: 'doctor@example.com',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: Text(_t('Cancel')),
-          ),
-          FilledButton(
-            onPressed: () {
-              final value = emailController.text.trim();
-              if (!value.contains('@') || !value.contains('.')) return;
-              Navigator.of(dialogContext).pop(value);
-            },
-            child: Text(_t('Assign')),
-          ),
-        ],
-      ),
+    final doctor = await Navigator.of(context).push<DoctorDirectoryEntry>(
+      MaterialPageRoute(builder: (_) => const DoctorDirectoryScreen()),
     );
-    emailController.dispose();
-    if (email == null || email.trim().isEmpty || !mounted) return;
+    if (doctor == null || !mounted) return;
 
     setState(() => _assigningDoctor = true);
-    final normalizedEmail = email.trim().toLowerCase();
-    final values = <String, dynamic>{
-      'name': patient['name'],
-      'age': int.tryParse(patient['age']?.toString() ?? ''),
-      'phone': patient['phone'],
-      'address': patient['address'],
-      'preferred_language': patient['preferred_language'] ?? 'English',
-      'assigned_doctor_email': normalizedEmail,
+    final assignment = <String, dynamic>{'assigned_doctor_id': doctor.id};
+    final localAssignment = <String, dynamic>{
+      ...assignment,
+      // Clear a cached legacy email so the queued ID assignment is unambiguous.
+      'assigned_doctor_email': '',
     };
     try {
-      await AuthApi.updatePatient(widget.patientId, values);
+      await AuthApi.updatePatient(widget.patientId, assignment);
       try {
-        await PatientRepository().updateRegistration(
+        await _repository.updateRegistration(
           patientId: widget.patientId,
           ownerUserId: UserSession.currentUserId,
-          values: {'assigned_doctor_email': normalizedEmail},
+          values: localAssignment,
           queueSync: false,
         );
       } on Exception {
@@ -175,10 +154,10 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
     } on AuthApiException catch (error) {
       if ((error.statusCode == null || error.statusCode! >= 500)) {
         try {
-          final savedLocally = await PatientRepository().updateRegistration(
+          final savedLocally = await _repository.updateRegistration(
             patientId: widget.patientId,
             ownerUserId: UserSession.currentUserId,
-            values: {'assigned_doctor_email': normalizedEmail},
+            values: localAssignment,
           );
           if (savedLocally) {
             unawaited(SyncService.syncPending());
@@ -266,6 +245,65 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
   String _row(String label, dynamic value) =>
       '${_t(label)}: ${_display(value)}';
 
+  List<String> _ancVisitDetails(Map<String, dynamic> visit) {
+    final details = <String>[];
+    void add(String label, dynamic value, {String unit = ''}) {
+      if (value == null || value.toString().trim().isEmpty) return;
+      details.add(_row(label, '$value$unit'));
+    }
+
+    if (visit['systolic_bp'] != null && visit['diastolic_bp'] != null) {
+      add('Blood pressure', '${visit['systolic_bp']}/${visit['diastolic_bp']}',
+          unit: ' mmHg');
+    }
+    add('Visit Number', visit['visit_number']);
+    add('Gestational Age', visit['gestational_age_weeks'], unit: ' weeks');
+    add('Maternal Heart Rate', visit['maternal_heart_rate'], unit: ' bpm');
+    add('Fetal Heart Rate', visit['fetal_heart_rate'], unit: ' bpm');
+    add('Weight', visit['weight'], unit: ' kg');
+    add('Temperature', visit['temperature'], unit: ' °C');
+    add('Hemoglobin', visit['hemoglobin'], unit: ' g/dL');
+    add('Urine Protein', visit['urine_protein']);
+    final glucose = visit['blood_glucose'];
+    if (glucose != null) {
+      final type = visit['blood_glucose_type'];
+      add('Blood Glucose', '$glucose${type == null ? '' : ' ($type)'}',
+          unit: ' mg/dL');
+    }
+
+    final rawSymptoms = visit['symptoms'];
+    if (rawSymptoms != null && rawSymptoms.toString().trim().isNotEmpty) {
+      dynamic decoded = rawSymptoms;
+      if (rawSymptoms is String) {
+        try {
+          decoded = jsonDecode(rawSymptoms);
+        } on FormatException {
+          decoded = rawSymptoms;
+        }
+      }
+      final symptoms = decoded is List
+          ? decoded.map((item) => item.toString()).join(', ')
+          : decoded.toString();
+      add('Symptoms', symptoms);
+    }
+
+    const warningSigns = <String, String>{
+      'decreased_fetal_movement': 'Decreased Fetal Movement',
+      'severe_headache_blurred_vision': 'Severe Headache or Blurred Vision',
+      'epigastric_ruq_pain': 'Epigastric or RUQ Pain',
+      'vaginal_bleeding': 'Vaginal Bleeding',
+      'fluid_leakage': 'Fluid Leakage',
+    };
+    for (final entry in warningSigns.entries) {
+      final value = visit[entry.key];
+      if (value == null) continue;
+      final isPresent = value == true || value == 1 || value == '1';
+      add(entry.value, isPresent ? 'Yes' : 'No');
+    }
+    add('Clinical Notes', visit['notes']);
+    return details;
+  }
+
   Future<void> _editPatient(Map<String, dynamic> patient) async {
     final changed = await Navigator.of(context).push<bool>(MaterialPageRoute(
       builder: (_) => PatientInformationEditScreen(
@@ -296,7 +334,8 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
 
   Future<void> _runRiskAssessment() async {
     await Navigator.of(context).push(MaterialPageRoute(
-        builder: (_) => RiskAssessmentScreen(patientId: widget.patientId)));
+        builder: (_) => RiskAssessmentScreen(
+            patientId: widget.patientId, repository: _repository)));
     if (mounted) await _load(refresh: true);
   }
 
@@ -387,18 +426,25 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
                   style: Theme.of(context).textTheme.titleLarge),
               const SizedBox(height: AppMetrics.spaceM),
               for (final row in visits)
-                Card(
-                  child: ListTile(
-                    leading: const Icon(Icons.medical_services_outlined),
-                    title: Text(_display(row['visit_date'])),
-                    subtitle: Text(_row(
-                        'Blood pressure',
-                        row['systolic_bp'] == null ||
-                                row['diastolic_bp'] == null
-                            ? null
-                            : '${row['systolic_bp']}/${row['diastolic_bp']} mmHg')),
-                  ),
-                ),
+                Builder(builder: (context) {
+                  final details = _ancVisitDetails(row);
+                  return Card(
+                    child: ListTile(
+                      leading: const Icon(Icons.medical_services_outlined),
+                      title: Text(_display(row['visit_date'])),
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          for (final detail in details)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 4),
+                              child: Text(detail),
+                            ),
+                        ],
+                      ),
+                    ),
+                  );
+                }),
             ],
           ),
         ),
@@ -511,9 +557,8 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
                                     ? 'Saving...'
                                     : 'Assign or Reassign Doctor',
                                 icon: Icons.person_add_alt_1_rounded,
-                                onPressed: _assigningDoctor
-                                    ? null
-                                    : () => _assignDoctor(patient),
+                                onPressed:
+                                    _assigningDoctor ? null : _assignDoctor,
                               ),
                             ],
                           ),
@@ -597,12 +642,12 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
                                   label: 'View History',
                                   icon: Icons.history_rounded,
                                   onPressed: () => _showAncHistory(visits)),
-                            if (!UserSession.isPatient && pregnancy != null)
+                            if (UserSession.canRecordAnc && pregnancy != null)
                               _action(
                                   label: 'Add ANC Visit',
                                   icon: Icons.add_circle_outline_rounded,
                                   onPressed: () => _addAnc(patient, pregnancy)),
-                            if (!UserSession.isPatient && pregnancy == null)
+                            if (UserSession.canRecordAnc && pregnancy == null)
                               Text(_t(
                                   'Add pregnancy information before recording an ANC visit.')),
                           ],

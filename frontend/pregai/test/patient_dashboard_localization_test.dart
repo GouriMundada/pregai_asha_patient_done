@@ -80,19 +80,33 @@ void main() {
     expect(find.textContaining('प्रसव की अनुमानित तारीख: 2026-10-08'),
         findsOneWidget);
     expect(find.textContaining('गर्भावस्था का प्रकार:'), findsOneWidget);
-    expect(find.text('नवीनतम प्रसवपूर्व जाँच'), findsOneWidget);
-    expect(find.text('अभी तक कोई प्रसवपूर्व जाँच दर्ज नहीं की गई है।'),
+    expect(find.text(AppLanguage.instance.translate('My Health Records')),
         findsOneWidget);
+    expect(
+        find.text(AppLanguage.instance
+            .translate('No health records have been saved yet.')),
+        findsOneWidget);
+    expect(find.text('Latest ANC Visit'), findsNothing);
+    await tester.drag(find.byType(ListView), const Offset(0, -1600));
+    await tester.pumpAndSettle();
     expect(find.text('जोखिम मूल्यांकन'), findsOneWidget);
-    expect(find.text('कोई जोखिम मूल्यांकन उपलब्ध नहीं है।'), findsOneWidget);
+    expect(find.text('No saved risk assessment is available.'), findsOneWidget);
 
     await tester.tap(find.text('सेटिंग्स'));
     await tester.pumpAndSettle();
     expect(find.text('सेटिंग्स'), findsNWidgets(2));
 
-    await tester.tap(find.text('Language'));
+    await tester.drag(find.byType(ListView).last, const Offset(0, -700));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('English'));
+    final languageTile = find.text(AppLanguage.instance.translate('Language'));
+    await tester.ensureVisible(languageTile);
+    await tester.drag(find.byType(ListView).last, const Offset(0, 120));
+    await tester.pumpAndSettle();
+    await tester.tap(languageTile);
+    await tester.pumpAndSettle();
+    final englishOption = find.text('English');
+    await tester.ensureVisible(englishOption);
+    await tester.tap(englishOption);
     await tester.pumpAndSettle();
     final preferences = await SharedPreferences.getInstance();
     expect(preferences.getString('pregai_language'), 'English');
@@ -105,7 +119,11 @@ void main() {
     expect(find.text('Patient Dashboard'), findsOneWidget);
     expect(find.text('My Profile'), findsOneWidget);
     expect(find.text('Pregnancy Information'), findsOneWidget);
-    expect(find.text('Latest ANC Visit'), findsOneWidget);
-    expect(find.text('Risk Assessment'), findsOneWidget);
+    expect(find.text('My Health Records'), findsOneWidget);
+    expect(find.text('Latest ANC Visit'), findsNothing);
+    final riskAssessment = find.text('Risk Assessment');
+    await tester.scrollUntilVisible(riskAssessment, 250,
+        scrollable: find.byType(Scrollable).first);
+    expect(riskAssessment, findsOneWidget);
   });
 }

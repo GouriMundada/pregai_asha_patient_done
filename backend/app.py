@@ -13,11 +13,15 @@ from routes.anc_routes import bp as anc_bp
 from routes.risk_routes import bp as risk_bp
 from routes.report_routes import bp as report_bp
 from routes.auth_routes import bp as auth_bp
+from routes.admin_routes import bp as admin_bp
+from routes.doctor_profile_routes import bp as doctor_profiles_bp
+from routes.nutrition_routes import bp as nutrition_bp
 
 
 def create_app(config_object=Config):
     app = Flask(__name__)
     app.config.from_object(config_object)
+    app.config.setdefault("MAX_CONTENT_LENGTH", 10 * 1024 * 1024)
 
     origins = [origin.strip() for origin in app.config["CORS_ORIGINS"].split(",") if origin.strip()]
     origins.append(re.compile(r"^http://(?:localhost|127\.0\.0\.1):\d+$"))
@@ -31,7 +35,7 @@ def create_app(config_object=Config):
     if app.config.get("DATABASE_URL"):
         db.init_app(app)
 
-    for blueprint in (patient_bp, pregnancy_bp, anc_bp, risk_bp, report_bp, auth_bp):
+    for blueprint in (patient_bp, pregnancy_bp, anc_bp, risk_bp, report_bp, auth_bp, admin_bp, doctor_profiles_bp, nutrition_bp):
         app.register_blueprint(blueprint, url_prefix="/api")
 
     @app.get("/")

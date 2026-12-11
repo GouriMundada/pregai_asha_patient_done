@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import '../localization/app_language.dart';
 import '../theme/app_theme.dart';
+import '../session/user_session.dart';
 import '../widgets/app_button.dart';
 import 'role_selection_screen.dart';
+import 'role_login_screen.dart';
 
 /// Welcome screen offering account creation and login for an existing account.
 class LoginScreen extends StatelessWidget {
@@ -70,6 +72,15 @@ class LoginScreen extends StatelessWidget {
                         ),
                       );
                     },
+                  ),
+                  const SizedBox(height: AppMetrics.spaceS),
+                  TextButton(
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const RoleLoginScreen(role: UserRole.admin),
+                      ),
+                    ),
+                    child: const Text('Admin sign in'),
                   ),
                   const SizedBox(height: AppMetrics.spaceM),
                   AppButton(

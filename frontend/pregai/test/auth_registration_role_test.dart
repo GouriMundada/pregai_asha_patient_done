@@ -7,9 +7,18 @@ import 'package:http/testing.dart';
 import 'package:pregai/models/user_role.dart';
 import 'package:pregai/screens/role_selection_screen.dart';
 import 'package:pregai/screens/sign_up_screen.dart';
+import 'package:pregai/screens/login_screen.dart';
 import 'package:pregai/services/auth_api.dart';
 
 void main() {
+  testWidgets('Admin can sign in, but is absent from public signup roles', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: LoginScreen()));
+    expect(find.text('Admin sign in'), findsOneWidget);
+    await tester.tap(find.text('Sign Up'));
+    await tester.pumpAndSettle();
+    expect(find.text('Admin'), findsNothing);
+  });
+
   final roles = <({UserRole role, String label, String apiValue})>[
     (role: UserRole.patient, label: 'Patient', apiValue: 'patient'),
     (role: UserRole.doctor, label: 'Doctor', apiValue: 'doctor'),

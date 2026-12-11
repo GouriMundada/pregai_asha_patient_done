@@ -24,6 +24,8 @@ class UserSession {
   static bool get isAshaWorker => currentRole == UserRole.ashaWorker;
   static bool get isDoctor => currentRole == UserRole.doctor;
   static bool get isPatient => currentRole == UserRole.patient;
+  static bool get isAdmin => currentRole == UserRole.admin;
+  static bool get canRecordAnc => isAshaWorker || isDoctor;
 
   /// A safe account label for UI display. Internal IDs are never used here.
   static String get displayName {
@@ -41,12 +43,14 @@ class UserSession {
         UserRole.patient => 'patient',
         UserRole.doctor => 'doctor',
         UserRole.ashaWorker => 'asha_worker',
+        UserRole.admin => 'admin',
       };
 
   static UserRole? _roleFromValue(String value) => switch (value) {
         'patient' => UserRole.patient,
         'doctor' => UserRole.doctor,
         'asha_worker' => UserRole.ashaWorker,
+        'admin' => UserRole.admin,
         _ => null,
       };
 

@@ -51,10 +51,16 @@ void main() {
       expect(find.text(AppLanguage.instance.translate(role.label)),
           findsOneWidget);
       expect(find.text(UserSession.currentUserId), findsNothing);
-      expect(
-        find.text('Data Synchronization'),
-        role == UserRole.doctor ? findsNothing : findsOneWidget,
-      );
+      if (role == UserRole.patient || role == UserRole.ashaWorker) {
+        final syncTile = find.text('Data Synchronization');
+        await tester.scrollUntilVisible(syncTile, 250,
+            scrollable: find.byType(Scrollable).first);
+        expect(syncTile, findsOneWidget,
+            reason: 'sync should be available for ${role.label}');
+      } else {
+        expect(find.text('Data Synchronization'), findsNothing,
+            reason: 'sync should not be available for ${role.label}');
+      }
     }
   });
 

@@ -6,20 +6,28 @@ from flask_jwt_extended.exceptions import JWTExtendedException
 from sqlalchemy import and_, or_
 from sqlalchemy.exc import SQLAlchemyError
 
-from models import AuthUser, Patient, PatientDoctorAssignment, db
+from models import AuthUser, DoctorProfile, Patient, PatientDoctorAssignment, db
+from utils.diagnostics import is_patient_sync_request, log_patient_sync_database_failure
 from utils.responses import error
 
 
-def require_roles(*roles):
+def require_roles(*roles, allow_pending_doctor=False):
     """Require a valid server-side account and one of the specified roles."""
     def decorate(view):
         @wraps(view)
         def wrapped(*args, **kwargs):
             if not current_app.config.get("DATABASE_URL"):
+                if is_patient_sync_request():
+                    current_app.logger.error(
+                        "Patient sync database failure source=authorization "
+                        "reason=database_url_not_configured"
+                    )
                 return error("Authentication database is not configured.", 503)
             try:
                 verify_jwt_in_request()
-                user = db.session.get(AuthUser, get_jwt_identity())
+                user = db.session.get(
+                    AuthUser, get_jwt_identity(), populate_existing=True
+                )
                 if user is None or not user.email_verified:
                     return error("Authentication is required.", 401)
                 # Do not trust stale role claims if the account role changed.
@@ -27,11 +35,25 @@ def require_roles(*roles):
                     return error("Account authorization has changed. Please sign in again.", 401)
                 if roles and user.role not in roles:
                     return error("This account is not authorized for this action.", 403)
+                if user.role == "doctor":
+                    doctor_profile = (
+                        DoctorProfile.query.filter_by(user_id=user.id)
+                        .populate_existing()
+                        .first()
+                    )
+                    # Migration 008 creates active legacy profiles for existing Doctors.
+                    # A missing row therefore indicates an incomplete or invalid account.
+                    if not allow_pending_doctor and (doctor_profile is None or (
+                        not doctor_profile.is_active
+                        or doctor_profile.approval_status not in {"approved", "legacy"}
+                    )):
+                        return error("Doctor access is awaiting administrator approval or is inactive.", 403)
                 g.auth_user = user
                 return view(*args, **kwargs)
             except JWTExtendedException:
                 return error("Authentication is required.", 401)
-            except SQLAlchemyError:
+            except SQLAlchemyError as exc:
+                log_patient_sync_database_failure(exc, source="authorization")
                 return error("Unable to verify account access right now.", 503)
         return wrapped
     return decorate

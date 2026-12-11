@@ -89,7 +89,11 @@ class _AncEntryScreenState extends State<AncEntryScreen> {
     _patientSearchFocusNode.addListener(_handlePatientSearchFocusChange);
     final now = DateTime.now();
     _visitDateController.text = _formatDate(now);
-    _loadPatients();
+    if (UserSession.canRecordAnc) {
+      _loadPatients();
+    } else {
+      _loadingPatients = false;
+    }
   }
 
   @override
@@ -417,7 +421,7 @@ class _AncEntryScreenState extends State<AncEntryScreen> {
       );
       return;
     }
-    if (UserSession.isPatient) {
+    if (!UserSession.canRecordAnc) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(AppLanguage.instance.translate(
@@ -508,6 +512,25 @@ class _AncEntryScreenState extends State<AncEntryScreen> {
   @override
   Widget build(BuildContext context) {
     AppLanguageScope.maybeOf(context);
+    if (!UserSession.canRecordAnc) {
+      return Scaffold(
+        appBar: AppBar(
+            title: Text(AppLanguage.instance.translate('ANC Entry'))),
+        body: SafeArea(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(AppMetrics.spaceL),
+              child: Text(
+                AppLanguage.instance.translate(
+                    'Only authorized health workers can record ANC visits.'),
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     return Scaffold(
       appBar: AppBar(title: Text(AppLanguage.instance.translate('ANC Entry'))),
       body: SafeArea(

@@ -1,7 +1,7 @@
 /// The three account types supported by PregAI Rural's login flow.
 /// Every authenticated session has exactly one role, and that role
 /// determines which dashboard and data the user can access.
-enum UserRole { ashaWorker, doctor, patient }
+enum UserRole { ashaWorker, doctor, patient, admin }
 
 extension UserRoleX on UserRole {
   String get label {
@@ -12,6 +12,8 @@ extension UserRoleX on UserRole {
         return 'Doctor';
       case UserRole.patient:
         return 'Patient';
+      case UserRole.admin:
+        return 'Admin';
     }
   }
 
@@ -23,6 +25,8 @@ extension UserRoleX on UserRole {
         return 'Doctor ID / Username';
       case UserRole.patient:
         return 'Patient ID / Username';
+      case UserRole.admin:
+        return 'Admin email';
     }
   }
 }
